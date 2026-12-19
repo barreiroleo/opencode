@@ -2353,10 +2353,15 @@
       { "name": "repeat", "type": "boolean", "since": "1.23", "doc": "The key is auto-repeating." }
     ] },
     { "name": "ComposerEditOp", "kind": "record", "rust": true, "doc": "One edit in a `ComposerKeyResult`.", "fields": [
-      { "name": "kind", "type": "string", "since": "1.23", "doc": "`\"replace\"`, the only kind so far. Others are ignored." },
-      { "name": "start", "type": "integer", "since": "1.23", "doc": "Start of the replaced range, in UTF-16 code units, counted in the text left by the previous edit." },
-      { "name": "stop", "type": "integer", "since": "1.23", "doc": "End of the replaced range, in UTF-16 code units." },
-      { "name": "text", "type": "string", "since": "1.23", "doc": "What takes the range's place (may be empty)." }
+      { "name": "kind", "type": "string", "since": "1.23", "doc": "`\"replace\"`, `\"undo\"` or `\"redo\"`. Others are ignored. `undo` and `redo` each step the composer's history once, outside the undo group of the `replace` ops around them, and ignore `start`, `stop` and `text`. After them the selection is the one the history restores unless the result gives `selection`. A `replace` range that cuts a pill grows to cover the whole pill." },
+      { "name": "start", "type": "integer?", "since": "1.23", "doc": "Required for `replace`. Start of the replaced range, in UTF-16 code units, counted in the text left by the previous edit." },
+      { "name": "stop", "type": "integer?", "since": "1.23", "doc": "Required for `replace`. End of the replaced range, in UTF-16 code units." },
+      { "name": "text", "type": "string?", "since": "1.23", "doc": "Required for `replace`. What takes the range's place (may be empty)." }
+    ] },
+    { "name": "ComposerPill", "kind": "record", "rust": true, "doc": "A pill in the composer's text.", "fields": [
+      { "name": "start", "type": "number", "since": "1.23", "doc": "Where it starts, in UTF-16 code units of `Composer.Text()`." },
+      { "name": "stop", "type": "number", "since": "1.23", "doc": "Where it ends, in UTF-16 code units." },
+      { "name": "id", "type": "string", "since": "1.23", "doc": "The id it carries." }
     ] },
     { "name": "ComposerKeySelection", "kind": "record", "rust": true, "doc": "A selection in UTF-16 code units.", "fields": [
       { "name": "anchor", "type": "integer", "since": "1.23", "doc": "Where the selection starts." },
@@ -2364,7 +2369,7 @@
     ] },
     { "name": "ComposerKeyResult", "kind": "record", "rust": true, "doc": "What `ComposerKeyHandlerSpec.onKey` returns to take a key.", "fields": [
       { "name": "consume", "type": "boolean", "since": "1.23", "doc": "`true` takes the key, so the host does nothing else with it. Anything else lets the key through untouched." },
-      { "name": "ops", "type": "{ ComposerEditOp }?", "since": "1.23", "doc": "Edits applied in order as one undo step." },
+      { "name": "ops", "type": "{ ComposerEditOp }?", "since": "1.23", "doc": "Edits applied in order. Consecutive `replace` ops form one undo step." },
       { "name": "selection", "type": "ComposerKeySelection?", "since": "1.23", "doc": "The selection after the edits." },
       { "name": "reveal", "type": "boolean?", "since": "1.23", "doc": "Scroll the caret into view." }
     ] },
@@ -3327,6 +3332,8 @@
       { "name": "Selection", "kind": "method", "since": "1.22", "sig": "() -> EditorSelection", "doc": "The composer's active selection range in 0-based UTF-16 code-unit offsets." },
       { "name": "SetSelection", "kind": "method", "since": "1.22", "sig": "(anchor: integer, focus: integer) -> boolean", "doc": "Sets the composer's selection range in 0-based UTF-16 code-unit offsets." },
       { "name": "RevealCaret", "kind": "method", "since": "1.22", "sig": "() -> ()", "doc": "Scrolls the composer field so the caret is visible." },
+      { "name": "UndoDepth", "kind": "method", "since": "1.23", "sig": "() -> integer", "doc": "How many steps the composer's undo history holds." },
+      { "name": "Pills", "kind": "method", "since": "1.23", "sig": "() -> { ComposerPill }", "doc": "The pills in `Composer.Text()`, in order, with UTF-16 offsets." },
       { "name": "Submitted", "kind": "signal", "since": "1.22", "payload": "ComposerSubmittedEvent", "doc": "Fires non-blockingly when a prompt is submitted from the composer." }
     ] },
     { "name": "Office", "halves": ["window"], "rust": true, "platforms": ["desktop"], "doc": "Office documents laid out and drawn by the host, each on a thread of its own.", "members": [

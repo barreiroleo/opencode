@@ -55,6 +55,8 @@ pub const KEY_SET_AGENT: Key = Key::new("SetAgent");
 pub const KEY_SELECTION: Key = Key::new("Selection");
 pub const KEY_SET_SELECTION: Key = Key::new("SetSelection");
 pub const KEY_REVEAL_CARET: Key = Key::new("RevealCaret");
+pub const KEY_UNDO_DEPTH: Key = Key::new("UndoDepth");
+pub const KEY_PILLS: Key = Key::new("Pills");
 
 /// Typed host implementation trait for `Composer`.
 pub trait Service: 'static {
@@ -116,6 +118,10 @@ pub trait Service: 'static {
     fn set_selection(&self, ctx: &mut HostCtx<'_>, anchor: i64, focus: i64) -> JsResult<bool>;
     /// Scrolls the composer field so the caret is visible.
     fn reveal_caret(&self, ctx: &mut HostCtx<'_>) -> JsResult<()>;
+    /// How many steps the composer's undo history holds.
+    fn undo_depth(&self, ctx: &mut HostCtx<'_>) -> JsResult<i64>;
+    /// The pills in `Composer.Text()`, in order, with UTF-16 offsets.
+    fn pills(&self, ctx: &mut HostCtx<'_>) -> JsResult<Encoded<Vec<spec::ComposerPill>>>;
 }
 
 /// Registers all `Composer` methods on `obj` using static keys after checking `half`.
@@ -253,8 +259,16 @@ pub fn register<S: Service>(ctx: &mut HostCtx<'_>, obj: Val, half: spec::Half, s
         let p1 = arg_i64(args, 1)?;
         Ok(svc_27.set_selection(ctx, p0, p1)?.encode_val(ctx))
     });
+    let svc_28 = Rc::clone(&svc);
     method(ctx, obj, KEY_REVEAL_CARET.as_str(), move |ctx, _args| {
-        Ok(svc.reveal_caret(ctx)?.encode_val(ctx))
+        Ok(svc_28.reveal_caret(ctx)?.encode_val(ctx))
+    });
+    let svc_29 = Rc::clone(&svc);
+    method(ctx, obj, KEY_UNDO_DEPTH.as_str(), move |ctx, _args| {
+        Ok(svc_29.undo_depth(ctx)?.encode_val(ctx))
+    });
+    method(ctx, obj, KEY_PILLS.as_str(), move |ctx, _args| {
+        Ok(svc.pills(ctx)?.into_val(ctx))
     });
     Ok(())
 }

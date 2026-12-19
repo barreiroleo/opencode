@@ -243,16 +243,29 @@ impl_record!(ComposerKeyEvent, ["key", "text", "shift", "ctrl", "alt", "meta", "
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ComposerEditOp {
-    /// `"replace"`, the only kind so far. Others are ignored.
+    /// `"replace"`, `"undo"` or `"redo"`. Others are ignored. `undo` and `redo` each step the composer's history once, outside the undo group of the `replace` ops around them, and ignore `start`, `stop` and `text`. After them the selection is the one the history restores unless the result gives `selection`. A `replace` range that cuts a pill grows to cover the whole pill.
     pub kind: String,
-    /// Start of the replaced range, in UTF-16 code units, counted in the text left by the previous edit.
-    pub start: i64,
-    /// End of the replaced range, in UTF-16 code units.
-    pub stop: i64,
-    /// What takes the range's place (may be empty).
-    pub text: String,
+    /// Required for `replace`. Start of the replaced range, in UTF-16 code units, counted in the text left by the previous edit.
+    pub start: Option<i64>,
+    /// Required for `replace`. End of the replaced range, in UTF-16 code units.
+    pub stop: Option<i64>,
+    /// Required for `replace`. What takes the range's place (may be empty).
+    pub text: Option<String>,
 }
 impl_record!(ComposerEditOp, ["kind", "start", "stop", "text"], [], []);
+
+/// A pill in the composer's text.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComposerPill {
+    /// Where it starts, in UTF-16 code units of `Composer.Text()`.
+    pub start: f64,
+    /// Where it ends, in UTF-16 code units.
+    pub stop: f64,
+    /// The id it carries.
+    pub id: String,
+}
+impl_record!(ComposerPill, ["start", "stop", "id"], [], []);
 
 /// A selection in UTF-16 code units.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -271,7 +284,7 @@ impl_record!(ComposerKeySelection, ["anchor", "focus"], [], []);
 pub struct ComposerKeyResult {
     /// `true` takes the key, so the host does nothing else with it. Anything else lets the key through untouched.
     pub consume: bool,
-    /// Edits applied in order as one undo step.
+    /// Edits applied in order. Consecutive `replace` ops form one undo step.
     #[serde(default, deserialize_with = "crate::lenient::opt_seq")]
     pub ops: Option<Vec<ComposerEditOp>>,
     /// The selection after the edits.

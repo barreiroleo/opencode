@@ -483,6 +483,31 @@ impl binding::Service for ComposerServiceHost {
         Ok(true)
     }
 
+    fn undo_depth(&self, _ctx: &mut HostCtx<'_>) -> JsResult<i64> {
+        cx::read(Dep::ComposerText);
+        with_app("Composer.UndoDepth", |app| {
+            let depth = rune::Tracked::untracked(&app.composer).history_len().0;
+            Ok(i64::try_from(depth).unwrap_or(i64::MAX))
+        })
+    }
+
+    fn pills(&self, _ctx: &mut HostCtx<'_>) -> JsResult<Encoded<Vec<spec::ComposerPill>>> {
+        cx::read(Dep::ComposerText);
+        with_app("Composer.Pills", |app| {
+            let text = &app.composer.text;
+            let pills = app
+                .composer
+                .pills()
+                .map(|(r, id)| spec::ComposerPill {
+                    start: crate::plugin_host::editors::utf8_to_utf16(text, r.start) as f64,
+                    stop: crate::plugin_host::editors::utf8_to_utf16(text, r.end) as f64,
+                    id: id.to_string(),
+                })
+                .collect();
+            Ok(pills.into())
+        })
+    }
+
     fn reveal_caret(&self, _ctx: &mut HostCtx<'_>) -> JsResult<()> {
         self.check_origin("Composer.RevealCaret")?;
         composer_later("Composer.RevealCaret", |s, tx| {
