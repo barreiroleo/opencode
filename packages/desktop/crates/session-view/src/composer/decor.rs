@@ -15,6 +15,8 @@ pub enum DecorKind {
     Visual,
     /// A yank flash.
     Yank,
+    /// A search match, in a warm translucent wash that keeps the text colour.
+    Search,
 }
 
 /// The decorations of one prompt, in UTF-8 byte offsets of its text.
@@ -62,6 +64,7 @@ fn highlight(p: &Pal, range: Range<usize>, kind: DecorKind) -> TextHighlight {
     let mark = match kind {
         DecorKind::Visual => TextHighlight::new(range, p.accent).color(p.bg_deep),
         DecorKind::Yank => TextHighlight::new(range, p.accent.alpha(0.45)),
+        DecorKind::Search => TextHighlight::new(range, p.warning.alpha(if p.dark { 0.45 } else { 0.40 })),
     };
     mark.pad(0.0).radius(0.0).vpad(0.0)
 }
@@ -70,12 +73,14 @@ fn highlight(p: &Pal, range: Range<usize>, kind: DecorKind) -> TextHighlight {
 /// boundaries of the text are dropped.
 pub(super) fn paint(p: &Pal, prompt: El, edit: &TextEdit, decor: &Decor) -> El {
     let text = &edit.text;
-    let mut marks: Vec<TextHighlight> = decor
+    let mut ranges: Vec<_> = decor
         .ranges
         .iter()
         .filter(|(r, _)| r.start < r.end && text.is_char_boundary(r.start) && text.is_char_boundary(r.end))
-        .map(|(r, kind)| highlight(p, r.clone(), *kind))
         .collect();
+    // Search paints first, so a selection or yank flash over a match stays visible.
+    ranges.sort_by_key(|(_, kind)| *kind != DecorKind::Search);
+    let mut marks: Vec<TextHighlight> = ranges.into_iter().map(|(r, kind)| highlight(p, r.clone(), *kind)).collect();
     let mut prompt = prompt;
     match decor.block.then(|| cell(edit)).flatten() {
         Some(Cell::Glyph(r)) => {

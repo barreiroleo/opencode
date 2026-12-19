@@ -2367,7 +2367,7 @@
     { "name": "ComposerDecorationRange", "kind": "record", "rust": true, "doc": "A range of the composer's text a plugin paints, as a half-open range in UTF-16 code units of `Composer.Text()`.", "fields": [
       { "name": "start", "type": "integer", "since": "1.24", "doc": "Where it starts." },
       { "name": "end", "type": "integer", "since": "1.24", "doc": "Where it ends, exclusive. Empty and inverted ranges are ignored, and a range that cuts a pill grows to cover it." },
-      { "name": "kind", "type": "string", "since": "1.24", "doc": "`\"visual\"` paints it as a selection, `\"yank\"` as a yank flash. Other values are ignored." }
+      { "name": "kind", "type": "string", "since": "1.24", "doc": "`\"visual\"` paints it as a selection, `\"yank\"` as a yank flash, `\"search\"` as a search match in a warm highlight that keeps the text color under a selection or flash. Other values are ignored." }
     ] },
     { "name": "ComposerDecorations", "kind": "record", "rust": true, "doc": "What a plugin paints over the composer's text without changing its selection. Each value replaces everything the plugin painted before, and an empty one clears it.", "fields": [
       { "name": "block", "type": "boolean?", "since": "1.24", "doc": "Draw a collapsed caret over the character after it, in inverted colors, instead of a bar. At the end of a line, at the end of the text and on a pill it draws a wide bar, and an empty composer keeps the native caret." },
