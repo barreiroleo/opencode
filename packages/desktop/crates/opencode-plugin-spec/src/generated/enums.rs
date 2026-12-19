@@ -1222,6 +1222,8 @@ string_enum! {
         ServerRpc = "server-rpc",
         /// Compile and run custom WGSL fragment shaders (`Shaders.Create`, `Load`, `Release`, `Status`, `SetWindowShader`, and `ui.shader` with `shader`) and attach whole-window `ColorMatrix` filters (`Shaders.SetWindowFilter("window", ...)`). High-impact: an adversarial infinite loop can stall or reset the GPU driver, and a whole-window filter can obscure all window chrome.
         Shaders = "shaders",
+        /// Intercept every key pressed in the prompt composer before the host handles it, and edit its text synchronously (`ctx.AddComposerKeyHandler`).
+        ComposerKeys = "composer-keys",
     }
 }
 

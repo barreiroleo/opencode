@@ -1,4 +1,4 @@
-// OpenCode plugin contract 1.22: TypeScript ambient declarations for Psychoscript JS plugins.
+// OpenCode plugin contract 1.23: TypeScript ambient declarations for Psychoscript JS plugins.
 // Generated from crates/opencode-plugin-spec/contract.json by `cargo run -p opencode-plugin-spec -- --write`. Do not edit.
 // Type-check plugins with `tsc --noEmit -p plugins/tsconfig.json`.
 
@@ -316,7 +316,7 @@ type ResolvedPanelPane = "side" | "split" | "bottom";
 type PerfChartKind = "histogram" | "alloc" | "tapeH" | "tapeV" | "stageRing" | "memorySpark" | "memorySparkMini";
 
 /** A privileged host capability a plugin requests in `plugin.toml` (`capabilities = [...]`). Third-party and package plugins are default-deny and must declare every privileged capability they use. */
-type Capability = "process" | "network" | "workspace-write" | "terminal" | "server-write" | "servers" | "secrets" | "embeds" | "windows" | "microphone" | "clipboard-read" | "power" | "server-rpc" | "shaders";
+type Capability = "process" | "network" | "workspace-write" | "terminal" | "server-write" | "servers" | "secrets" | "embeds" | "windows" | "microphone" | "clipboard-read" | "power" | "server-rpc" | "shaders" | "composer-keys";
 
 /** Shell region a plugin window shader or color filter attaches to. */
 type ShaderTarget = "window" | "content" | "sidebar" | "timeline";
@@ -10092,6 +10092,131 @@ interface MentionProviderSpec {
     query: (text: string, context: MentionProviderContext) => MentionItem[];
 }
 
+/** A key pressed in the composer, passed to `ComposerKeyHandlerSpec.onKey`. */
+interface ComposerKeyEvent {
+    /**
+     * The key's name (`"a"`, `"Escape"`, `"Enter"`, `"ArrowLeft"`), as in `ui.surface` key events.
+     * @since 1.23
+     */
+    key: string;
+    /**
+     * The text the key types, when it types any.
+     * @since 1.23
+     */
+    text?: string;
+    /**
+     * Shift is held.
+     * @since 1.23
+     */
+    shift: boolean;
+    /**
+     * Control is held.
+     * @since 1.23
+     */
+    ctrl: boolean;
+    /**
+     * Alt (Option) is held.
+     * @since 1.23
+     */
+    alt: boolean;
+    /**
+     * The logo key (Windows, Super) is held.
+     * @since 1.23
+     */
+    meta: boolean;
+    /**
+     * The platform's command modifier is held (Command on macOS, Control elsewhere).
+     * @since 1.23
+     */
+    mod: boolean;
+    /**
+     * The key is auto-repeating.
+     * @since 1.23
+     */
+    repeat: boolean;
+}
+
+/** One edit in a `ComposerKeyResult`. */
+interface ComposerEditOp {
+    /**
+     * `"replace"`, the only kind so far. Others are ignored.
+     * @since 1.23
+     */
+    kind: string;
+    /**
+     * Start of the replaced range, in UTF-16 code units, counted in the text left by the previous edit.
+     * @since 1.23
+     */
+    start: number;
+    /**
+     * End of the replaced range, in UTF-16 code units.
+     * @since 1.23
+     */
+    stop: number;
+    /**
+     * What takes the range's place (may be empty).
+     * @since 1.23
+     */
+    text: string;
+}
+
+/** A selection in UTF-16 code units. */
+interface ComposerKeySelection {
+    /**
+     * Where the selection starts.
+     * @since 1.23
+     */
+    anchor: number;
+    /**
+     * Where the caret sits.
+     * @since 1.23
+     */
+    focus: number;
+}
+
+/** What `ComposerKeyHandlerSpec.onKey` returns to take a key. */
+interface ComposerKeyResult {
+    /**
+     * `true` takes the key, so the host does nothing else with it. Anything else lets the key through untouched.
+     * @since 1.23
+     */
+    consume: boolean;
+    /**
+     * Edits applied in order as one undo step.
+     * @since 1.23
+     */
+    ops?: ComposerEditOp[];
+    /**
+     * The selection after the edits.
+     * @since 1.23
+     */
+    selection?: ComposerKeySelection;
+    /**
+     * Scroll the caret into view.
+     * @since 1.23
+     */
+    reveal?: boolean;
+}
+
+/** A key handler registered with `ctx.AddComposerKeyHandler`. */
+interface ComposerKeyHandlerSpec {
+    /**
+     * Its id within the plugin.
+     * @since 1.23
+     */
+    id: string;
+    /**
+     * Handlers run in ascending order, ties by plugin id. Defaults to 0.
+     * @since 1.23
+     */
+    order?: number;
+    /**
+     * Called synchronously for every key pressed in the composer outside IME composition, before the host handles it. Return `true` or a result with `consume: true` to take the key; return `false` or nothing to let it through. A throw, a Promise or any other value lets it through and applies nothing.
+     * @since 1.23
+     */
+    onKey: (event: ComposerKeyEvent) => ComposerKeyResult | boolean | null | undefined;
+}
+
 /** A pill at the titlebar's end. Desktop's plugin API calls it `TitlebarItem`. */
 interface TitlebarItemSpec {
     /** Its id within the plugin. */
@@ -14045,6 +14170,12 @@ interface WindowContext<TOptions = Record<string, unknown>> {
      * @since 1.22
      */
     AddMentionProvider(spec: MentionProviderSpec): Contribution;
+    /**
+     * Adds a handler that sees every key pressed in the composer first and may consume it or edit its text.
+     * @capability composer-keys
+     * @since 1.23
+     */
+    AddComposerKeyHandler(spec: ComposerKeyHandlerSpec): Contribution;
     /** Fires as the half goes away with the reason (`"quit"`, `"reload"`, `"disable"`, or `"window-close"`). Existing 0-argument listeners ignore the argument. The host disconnects every connection afterwards. */
     readonly Disposing: Signal<[DisposeReason]>;
     /** Fires as the window gains or loses focus. */
