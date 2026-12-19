@@ -8,9 +8,10 @@ use rune_psychoscript::Data;
 
 use crate::App;
 use crate::plugin_host::cx;
-use super::composer_edit;
 use crate::plugin_host::runtime::engine;
 use crate::plugin_host::ui::surface::key_fields;
+
+use super::edit as composer_edit;
 
 /// What a handler asked for. Anything unparseable is [`Verdict::Pass`].
 enum Verdict {
