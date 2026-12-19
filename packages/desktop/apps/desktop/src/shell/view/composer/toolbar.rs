@@ -201,7 +201,14 @@ pub(super) fn items(s: &App, p: &Pal, scope: &str, queues: bool) -> Vec<El> {
         (s.narrow(), s.layout.narrow.sm()),
         crate::keymap::overrides::version(),
         crate::speech::listening(s),
-        (queues, editing_ready, has_queue, meta.has_effort),
+        (
+            queues,
+            editing_ready,
+            has_queue,
+            meta.has_effort,
+            // The plugin `composer.toolbar` slots render inside this region.
+            crate::plugin_host::composer_toolbar_slots_version(s),
+        ),
         (
             &meta.selected.model,
             &meta.selected.agent,

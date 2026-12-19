@@ -24,7 +24,7 @@ mod panel_slots;
 pub(crate) mod pills;
 
 pub use self::panel_slots::{
-    composer_before_slots, composer_toolbar_slots, location_menu_slots, panel_end_slots,
+    composer_before_slots, composer_toolbar_slots, composer_toolbar_slots_version, location_menu_slots, panel_end_slots,
     panel_end_slots_version, panel_new_list_slots, panel_new_slots, titlebar_end_slots,
 };
 
