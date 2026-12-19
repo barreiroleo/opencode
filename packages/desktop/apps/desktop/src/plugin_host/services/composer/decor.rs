@@ -107,6 +107,7 @@ fn decor_of(app: &App, d: &spec::ComposerDecorations) -> Decor {
         let kind = match r.kind.as_str() {
             "visual" => DecorKind::Visual,
             "yank" => DecorKind::Yank,
+            "search" => DecorKind::Search,
             _ => continue,
         };
         if r.start >= r.end {
