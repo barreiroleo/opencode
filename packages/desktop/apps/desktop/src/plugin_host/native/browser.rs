@@ -31,7 +31,6 @@ use {
 #[cfg(not(target_arch = "wasm32"))]
 mod chrome;
 mod composer;
-pub(crate) mod composer_edit;
 pub use composer::composer;
 #[cfg(not(target_arch = "wasm32"))]
 mod cookies;
