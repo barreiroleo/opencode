@@ -2344,7 +2344,10 @@
       { "name": "alt", "type": "boolean", "since": "1.23", "doc": "Alt (Option) is held." },
       { "name": "meta", "type": "boolean", "since": "1.23", "doc": "The logo key (Windows, Super) is held." },
       { "name": "mod", "type": "boolean", "since": "1.23", "doc": "The platform's command modifier is held (Command on macOS, Control elsewhere)." },
-      { "name": "repeat", "type": "boolean", "since": "1.23", "doc": "The key is auto-repeating." }
+      { "name": "repeat", "type": "boolean", "since": "1.23", "doc": "The key is auto-repeating." },
+      { "name": "popoverOpen", "type": "boolean", "since": "1.23", "doc": "A suggestion list, the prompt-history list or a picker is open, so the host uses the arrow keys, Tab and Enter itself." },
+      { "name": "anchor", "type": "integer", "since": "1.23", "doc": "The fixed end of the selection, in UTF-16 code units of `Composer.Text()`. Equals `focus` when the selection is collapsed." },
+      { "name": "focus", "type": "integer", "since": "1.23", "doc": "The caret end of the selection, in UTF-16 code units. It sits before `anchor` when the selection was made backwards." }
     ] },
     { "name": "ComposerEditOp", "kind": "record", "rust": true, "doc": "One edit in a `ComposerKeyResult`.", "fields": [
       { "name": "kind", "type": "string", "since": "1.23", "doc": "`\"replace\"`, `\"undo\"` or `\"redo\"`. Others are ignored. `undo` and `redo` each step the composer's history once, outside the undo group of the `replace` ops around them, and ignore `start`, `stop` and `text`. After them the selection is the one the history restores unless the result gives `selection`. A `replace` range that cuts a pill grows to cover the whole pill." },
@@ -2365,7 +2368,8 @@
       { "name": "consume", "type": "boolean", "since": "1.23", "doc": "`true` takes the key, so the host does nothing else with it. Anything else lets the key through untouched." },
       { "name": "ops", "type": "{ ComposerEditOp }?", "since": "1.23", "doc": "Edits applied in order. Consecutive `replace` ops form one undo step." },
       { "name": "selection", "type": "ComposerKeySelection?", "since": "1.23", "doc": "The selection after the edits." },
-      { "name": "reveal", "type": "boolean?", "since": "1.23", "doc": "Scroll the caret into view." }
+      { "name": "reveal", "type": "boolean?", "since": "1.23", "doc": "Scroll the caret into view." },
+      { "name": "action", "type": "string?", "since": "1.23", "doc": "A host action run after the edits, the selection and `reveal`, in the same key event: `\"submit\"` (what Enter does, ignored while the key repeats), `\"historyPrev\"` and `\"historyNext\"` (what ArrowUp and ArrowDown do over an empty prompt or a recalled one), `\"newline\"` (what Shift+Enter does), `\"suggestNext\"`, `\"suggestPrev\"` and `\"suggestAccept\"` (Down, Up and Tab in an open suggestion list, doing nothing when none is open). Any other value, or one that does not apply now, is ignored." }
     ] },
     { "name": "ComposerKeyHandlerSpec", "kind": "record", "rust": true, "doc": "A key handler registered with `ctx.AddComposerKeyHandler`.", "fields": [
       { "name": "id", "type": "string", "since": "1.23", "doc": "Its id within the plugin." },
@@ -3328,6 +3332,7 @@
       { "name": "RevealCaret", "kind": "method", "since": "1.22", "sig": "() -> ()", "doc": "Scrolls the composer field so the caret is visible." },
       { "name": "UndoDepth", "kind": "method", "since": "1.23", "sig": "() -> integer", "doc": "How many steps the composer's undo history holds." },
       { "name": "Pills", "kind": "method", "since": "1.23", "sig": "() -> { ComposerPill }", "doc": "The pills in `Composer.Text()`, in order, with UTF-16 offsets." },
+      { "name": "ReplaceRanges", "kind": "method", "since": "1.23", "sig": "(ops: { ComposerEditOp }, selection: ComposerKeySelection?) -> boolean", "doc": "Applies edit ops the way a key handler's result does, outside a key event: consecutive `replace` ops form one undo step, `undo` and `redo` step the history, a range that cuts a pill covers it, and `selection` is set afterwards. Like the other editing methods it takes effect on the next host poll. Returns false when no composer is active." },
       { "name": "Submitted", "kind": "signal", "since": "1.22", "payload": "ComposerSubmittedEvent", "doc": "Fires non-blockingly when a prompt is submitted from the composer." }
     ] },
     { "name": "Office", "halves": ["window"], "rust": true, "platforms": ["desktop"], "doc": "Office documents laid out and drawn by the host, each on a thread of its own.", "members": [

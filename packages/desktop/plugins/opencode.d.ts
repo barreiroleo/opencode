@@ -10134,6 +10134,21 @@ interface ComposerKeyEvent {
      * @since 1.23
      */
     repeat: boolean;
+    /**
+     * A suggestion list, the prompt-history list or a picker is open, so the host uses the arrow keys, Tab and Enter itself.
+     * @since 1.23
+     */
+    popoverOpen: boolean;
+    /**
+     * The fixed end of the selection, in UTF-16 code units of `Composer.Text()`. Equals `focus` when the selection is collapsed.
+     * @since 1.23
+     */
+    anchor: number;
+    /**
+     * The caret end of the selection, in UTF-16 code units. It sits before `anchor` when the selection was made backwards.
+     * @since 1.23
+     */
+    focus: number;
 }
 
 /** One edit in a `ComposerKeyResult`. */
@@ -10215,6 +10230,11 @@ interface ComposerKeyResult {
      * @since 1.23
      */
     reveal?: boolean;
+    /**
+     * A host action run after the edits, the selection and `reveal`, in the same key event: `"submit"` (what Enter does, ignored while the key repeats), `"historyPrev"` and `"historyNext"` (what ArrowUp and ArrowDown do over an empty prompt or a recalled one), `"newline"` (what Shift+Enter does), `"suggestNext"`, `"suggestPrev"` and `"suggestAccept"` (Down, Up and Tab in an open suggestion list, doing nothing when none is open). Any other value, or one that does not apply now, is ignored.
+     * @since 1.23
+     */
+    action?: string;
 }
 
 /** A key handler registered with `ctx.AddComposerKeyHandler`. */
@@ -13321,6 +13341,11 @@ interface ComposerService {
      * @since 1.23
      */
     Pills(): ComposerPill[];
+    /**
+     * Applies edit ops the way a key handler's result does, outside a key event: consecutive `replace` ops form one undo step, `undo` and `redo` step the history, a range that cuts a pill covers it, and `selection` is set afterwards. Like the other editing methods it takes effect on the next host poll. Returns false when no composer is active.
+     * @since 1.23
+     */
+    ReplaceRanges(ops: ComposerEditOp[], selection?: ComposerKeySelection): boolean;
     /**
      * Fires non-blockingly when a prompt is submitted from the composer.
      * @since 1.22

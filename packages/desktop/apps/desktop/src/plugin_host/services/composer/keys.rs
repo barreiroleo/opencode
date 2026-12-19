@@ -8,6 +8,7 @@ use rune_psychoscript::Data;
 
 use crate::App;
 use crate::plugin_host::cx;
+use crate::plugin_host::editors::utf8_to_utf16;
 use crate::plugin_host::runtime::engine;
 use crate::plugin_host::ui::surface::key_fields;
 
@@ -46,7 +47,7 @@ fn first_consumer(app: &App, ev: &KeyEvent, tx: &Tx) -> Option<spec::ComposerKey
     }
     handlers.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
     let eng = engine::ready(app)?;
-    let event = event_data(ev, tx);
+    let event = event_data(app, ev, tx);
     for (_, _, p, f) in handlers {
         let Some(script) = p.adopted_script() else { continue };
         let raw = cx::enter(app, || (eng.eval_fn)(script, &f, std::slice::from_ref(&event)));
@@ -57,10 +58,26 @@ fn first_consumer(app: &App, ev: &KeyEvent, tx: &Tx) -> Option<spec::ComposerKey
     None
 }
 
-fn event_data(ev: &KeyEvent, tx: &Tx) -> Data {
+fn utf16(text: &str, utf8: usize) -> i64 {
+    i64::try_from(utf8_to_utf16(text, utf8)).unwrap_or(i64::MAX)
+}
+
+/// Whether the host takes the arrows, Tab and Enter for a list: the suggestions or history
+/// popover, the + menu or a picker (the blockers `history_key` itself checks).
+fn popover_open(app: &App) -> bool {
+    app.kernel.slots.get(&crate::suggestions::SUGGEST).state.is_open()
+        || app.kernel.slots.get(&crate::add_menu::ADD_MENU).open()
+        || app.composer_ext.pickers.open().is_some()
+}
+
+fn event_data(app: &App, ev: &KeyEvent, tx: &Tx) -> Data {
     let fields = key_fields("", ev).into_iter().filter(|(k, _)| *k != "kind");
     let mut all: Vec<_> = fields.collect();
     all.push(("repeat", Data::Bool(tx.key_repeat())));
+    all.push(("popoverOpen", Data::Bool(popover_open(app))));
+    let text = &app.composer.text;
+    all.push(("anchor", Data::Integer(utf16(text, app.composer.anchor))));
+    all.push(("focus", Data::Integer(utf16(text, app.composer.focus))));
     map(all)
 }
 

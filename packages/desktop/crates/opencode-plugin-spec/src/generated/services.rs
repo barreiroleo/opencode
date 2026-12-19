@@ -463,6 +463,7 @@ pub static COMPOSER_SERVICE: ServiceSpec = ServiceSpec {
         MethodSpec { name: "RevealCaret", yields: false, halves: &[], params: &[], ret: "()" },
         MethodSpec { name: "UndoDepth", yields: false, halves: &[], params: &[], ret: "integer" },
         MethodSpec { name: "Pills", yields: false, halves: &[], params: &[], ret: "{ ComposerPill }" },
+        MethodSpec { name: "ReplaceRanges", yields: false, halves: &[], params: &[ParamSpec { name: "ops", ty: "{ ComposerEditOp }", optional: false }, ParamSpec { name: "selection", ty: "ComposerKeySelection", optional: true }], ret: "boolean" },
     ],
     signals: &[SignalSpec { name: "PickerChanged", halves: &[] }, SignalSpec { name: "TextChanged", halves: &[] }, SignalSpec { name: "FocusChanged", halves: &[] }, SignalSpec { name: "Submitted", halves: &[] }],
 };

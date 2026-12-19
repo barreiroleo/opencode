@@ -223,8 +223,14 @@ pub struct ComposerKeyEvent {
     pub r#mod: bool,
     /// The key is auto-repeating.
     pub repeat: bool,
+    /// A suggestion list, the prompt-history list or a picker is open, so the host uses the arrow keys, Tab and Enter itself.
+    pub popover_open: bool,
+    /// The fixed end of the selection, in UTF-16 code units of `Composer.Text()`. Equals `focus` when the selection is collapsed.
+    pub anchor: i64,
+    /// The caret end of the selection, in UTF-16 code units. It sits before `anchor` when the selection was made backwards.
+    pub focus: i64,
 }
-impl_record!(ComposerKeyEvent, ["key", "text", "shift", "ctrl", "alt", "meta", "mod", "repeat"], [], []);
+impl_record!(ComposerKeyEvent, ["key", "text", "shift", "ctrl", "alt", "meta", "mod", "repeat", "popoverOpen", "anchor", "focus"], [], []);
 
 /// One edit in a `ComposerKeyResult`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -278,8 +284,10 @@ pub struct ComposerKeyResult {
     pub selection: Option<ComposerKeySelection>,
     /// Scroll the caret into view.
     pub reveal: Option<bool>,
+    /// A host action run after the edits, the selection and `reveal`, in the same key event: `"submit"` (what Enter does, ignored while the key repeats), `"historyPrev"` and `"historyNext"` (what ArrowUp and ArrowDown do over an empty prompt or a recalled one), `"newline"` (what Shift+Enter does), `"suggestNext"`, `"suggestPrev"` and `"suggestAccept"` (Down, Up and Tab in an open suggestion list, doing nothing when none is open). Any other value, or one that does not apply now, is ignored.
+    pub action: Option<String>,
 }
-impl_record!(ComposerKeyResult, ["consume", "ops", "selection", "reveal"], [], []);
+impl_record!(ComposerKeyResult, ["consume", "ops", "selection", "reveal", "action"], [], []);
 
 /// One row of the menu a composer pill opens.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
