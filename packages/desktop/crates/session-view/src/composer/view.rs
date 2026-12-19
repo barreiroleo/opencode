@@ -6,8 +6,8 @@ use rune::{Color, El, TextEdit, TextStyle, Transition, col, el, icon, row};
 use rune_theme_opencode::icons as ic;
 
 use super::{
-    COMPOSER_MAX_H, ComposerHost, RADIUS, attachments, composer_fill, field_menu, pills,
-    ready, record_send_click, stop_from_click, stop_glyph_swap, stopping, submit_button,
+    COMPOSER_MAX_H, ComposerHost, Decor, RADIUS, attachments, composer_fill, decor, field_menu,
+    pills, ready, record_send_click, stop_from_click, stop_glyph_swap, stopping, submit_button,
     submit_ink,
 };
 use crate::palette::{Elevate as _, Pal};
@@ -444,6 +444,7 @@ struct PromptPadPrep<'a> {
     fade: bool,
     empty: bool,
     ghost: Option<(&'a str, &'a str)>,
+    decor: Option<&'a Decor>,
     placeholder: (String, Color),
     assistive: bool,
     active_popup: Option<&'static str>,
@@ -494,6 +495,10 @@ fn finish_prompt_pad<S: ComposerHost>(s: &S, p: &Pal, prep: PromptPadPrep<'_>) -
             s.composer_send(tx);
         }
     });
+    let prompt = match prep.decor {
+        Some(d) => decor::paint(p, prompt, prep.edit, d),
+        None => prompt,
+    };
     prompt_pad_frame(p, prompt, prep.fade, prep.ghost, prep.empty)
 }
 

@@ -3,9 +3,11 @@
 //! `+` attach button, and instant Send / Stop button with `stop_glyph_swap()`.
 
 pub mod attachments;
+mod decor;
 mod field_menu;
 mod pills;
 mod view;
+pub use decor::{Decor, DecorKind};
 pub use opencode_runtime::composer_mode as mode;
 pub use opencode_ui::prompt_history as history;
 pub use opencode_ui::widgets::{submit_button, submit_ink, submit_surface};
@@ -545,6 +547,9 @@ pub trait ComposerHost: TimelineHost {
     /// Optional inline plugin ghost text `(text, kind)` (`"suggestion" | "hint" | "status"`),
     /// hidden while IME composing and rendered without shifting composer layout height.
     fn composer_ghost_text(&self) -> Option<(&str, &str)> { None }
+    /// What a plugin paints over the prompt's text, in byte offsets of it. Only paint, and
+    /// hidden while an IME is composing.
+    fn composer_decor(&self) -> Option<&Decor> { None }
     fn composer_shell_mode(&self) -> bool { false }
     /// The host renders the touch actions below the window, independently of the editor.
     fn composer_docked_actions(&self) -> bool { false }
