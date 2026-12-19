@@ -508,6 +508,22 @@ impl binding::Service for ComposerServiceHost {
         })
     }
 
+    fn replace_ranges(
+        &self,
+        _ctx: &mut HostCtx<'_>,
+        ops: Vec<spec::ComposerEditOp>,
+        selection: Option<spec::ComposerKeySelection>,
+    ) -> JsResult<bool> {
+        let active = with_app("Composer.ReplaceRanges", |app| Ok(composer_editable(app)))?;
+        if !active {
+            return Ok(false);
+        }
+        composer_later("Composer.ReplaceRanges", move |s, tx| {
+            crate::plugin_host::services::composer::edit::replace_ranges(s, &ops, selection.as_ref(), tx);
+        })?;
+        Ok(true)
+    }
+
     fn reveal_caret(&self, _ctx: &mut HostCtx<'_>) -> JsResult<()> {
         self.check_origin("Composer.RevealCaret")?;
         composer_later("Composer.RevealCaret", |s, tx| {

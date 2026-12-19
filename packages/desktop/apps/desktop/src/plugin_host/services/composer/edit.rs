@@ -79,20 +79,40 @@ fn set_selection(app: &mut App, sel: &spec::ComposerKeySelection) {
     app.composer.set_selection(anchor, focus);
 }
 
-/// Applies `ops`, then `selection`, then `reveal`, and tells the composer it
-/// changed. The caller returns `true` from the key handler whatever this does.
-pub fn apply(app: &mut App, result: &spec::ComposerKeyResult, tx: &mut Tx) {
-    tx.instant();
-    let edited = apply_ops(app, result.ops.as_deref().unwrap_or_default());
-    if let Some(sel) = &result.selection {
+/// Applies `ops` then `selection` and tells the composer it changed.
+fn apply_edits(app: &mut App, ops: &[spec::ComposerEditOp], selection: Option<&spec::ComposerKeySelection>, tx: &mut Tx) {
+    let edited = apply_ops(app, ops);
+    if let Some(sel) = selection {
         set_selection(app, sel);
-    }
-    if result.reveal == Some(true) {
-        tx.scroll_into_view("prompt");
     }
     if edited {
         app.composer.mark_edited();
         app.composer_on_change(tx);
+    }
+}
+
+/// `Composer.ReplaceRanges`: the hook's edits outside a key event.
+pub fn replace_ranges(
+    app: &mut App,
+    ops: &[spec::ComposerEditOp],
+    selection: Option<&spec::ComposerKeySelection>,
+    tx: &mut Tx,
+) {
+    tx.instant();
+    apply_edits(app, ops, selection, tx);
+    crate::plugin_host::bump_scope(crate::plugin_host::SurfaceScope::Composer);
+}
+
+/// Applies `ops`, then `selection`, then `reveal`, then `action`, and tells the composer it
+/// changed. The caller returns `true` from the key handler whatever this does.
+pub fn apply(app: &mut App, result: &spec::ComposerKeyResult, tx: &mut Tx) {
+    tx.instant();
+    apply_edits(app, result.ops.as_deref().unwrap_or_default(), result.selection.as_ref(), tx);
+    if result.reveal == Some(true) {
+        tx.scroll_into_view("prompt");
+    }
+    if let Some(action) = result.action.as_deref() {
+        super::action::run(app, action, tx);
     }
     crate::plugin_host::bump_scope(crate::plugin_host::SurfaceScope::Composer);
 }

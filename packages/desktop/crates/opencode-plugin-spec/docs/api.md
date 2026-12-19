@@ -554,6 +554,7 @@ The active session's or draft's composer. Halves: window.
 | `.RevealCaret` | `() => void` | Scrolls the composer field so the caret is visible. Since 1.22. |
 | `.UndoDepth` | `() => number` | How many steps the composer's undo history holds. Since 1.23. |
 | `.Pills` | `() => ComposerPill[]` | The pills in `Composer.Text()`, in order, with UTF-16 offsets. Since 1.23. |
+| `.ReplaceRanges` | `(ops: ComposerEditOp[], selection?: ComposerKeySelection) => boolean` | Applies edit ops the way a key handler's result does, outside a key event: consecutive `replace` ops form one undo step, `undo` and `redo` step the history, a range that cuts a pill covers it, and `selection` is set afterwards. Like the other editing methods it takes effect on the next host poll. Returns false when no composer is active. Since 1.23. |
 | `.Submitted` | `Signal<[ComposerSubmittedEvent]>` | Fires non-blockingly when a prompt is submitted from the composer. Since 1.22. |
 
 ### Office
@@ -4869,6 +4870,9 @@ A key pressed in the composer, passed to `ComposerKeyHandlerSpec.onKey`.
 | `meta` | `boolean` | The logo key (Windows, Super) is held. Since 1.23. |
 | `mod` | `boolean` | The platform's command modifier is held (Command on macOS, Control elsewhere). Since 1.23. |
 | `repeat` | `boolean` | The key is auto-repeating. Since 1.23. |
+| `popoverOpen` | `boolean` | A suggestion list, the prompt-history list or a picker is open, so the host uses the arrow keys, Tab and Enter itself. Since 1.23. |
+| `anchor` | `number` | The fixed end of the selection, in UTF-16 code units of `Composer.Text()`. Equals `focus` when the selection is collapsed. Since 1.23. |
+| `focus` | `number` | The caret end of the selection, in UTF-16 code units. It sits before `anchor` when the selection was made backwards. Since 1.23. |
 
 ### ComposerEditOp
 
@@ -4910,6 +4914,7 @@ What `ComposerKeyHandlerSpec.onKey` returns to take a key.
 | `ops` | `ComposerEditOp[] \| undefined` | Edits applied in order. Consecutive `replace` ops form one undo step. Since 1.23. |
 | `selection` | `ComposerKeySelection \| undefined` | The selection after the edits. Since 1.23. |
 | `reveal` | `boolean \| undefined` | Scroll the caret into view. Since 1.23. |
+| `action` | `string \| undefined` | A host action run after the edits, the selection and `reveal`, in the same key event: `"submit"` (what Enter does, ignored while the key repeats), `"historyPrev"` and `"historyNext"` (what ArrowUp and ArrowDown do over an empty prompt or a recalled one), `"newline"` (what Shift+Enter does), `"suggestNext"`, `"suggestPrev"` and `"suggestAccept"` (Down, Up and Tab in an open suggestion list, doing nothing when none is open). Any other value, or one that does not apply now, is ignored. Since 1.23. |
 
 ### ComposerKeyHandlerSpec
 
