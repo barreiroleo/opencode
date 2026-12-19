@@ -58,7 +58,6 @@ fn apply_ops(app: &mut App, ops: &[spec::ComposerEditOp]) -> bool {
             "replace" => run.extend(replace_of(op)),
             "undo" | "redo" => {
                 replace_group(app, &run);
-                edited |= !run.is_empty();
                 run.clear();
                 if op.kind == "undo" {
                     app.composer.undo();
