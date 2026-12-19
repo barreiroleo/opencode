@@ -340,13 +340,15 @@ pub(super) fn poll_host(host: &mut dyn ServerRuntimeHost, tx: &mut Tx) -> bool {
         if key.is_sidecar() && super::local_server_disabled() {
             continue;
         }
-        let current_attempt = HEALTH.with_borrow(|h| {
-            matches!(
-                h.state.get(&key),
-                Some(health::Slot::Checking { attempt: current, .. } | health::Slot::Refreshing { attempt: current, .. })
-                    if *current == attempt
-            )
+        let (current_attempt, was_healthy) = HEALTH.with_borrow(|h| match h.state.get(&key) {
+            Some(health::Slot::Checking { attempt: current, .. }) if *current == attempt => (true, false),
+            Some(health::Slot::Refreshing { attempt: current, result: prev, .. }) if *current == attempt => {
+                (true, matches!(prev, ProbeResult::Healthy { .. }))
+            }
+            _ => (false, false),
         });
+        #[cfg(target_arch = "wasm32")]
+        let _ = was_healthy;
         if !current_attempt {
             continue;
         }
@@ -360,9 +362,15 @@ pub(super) fn poll_host(host: &mut dyn ServerRuntimeHost, tx: &mut Tx) -> bool {
         };
         if key.is_sidecar()
             && fresh_sidecar
-            && let ProbeResult::Healthy { version: Some(version), .. } = &result
+            && let ProbeResult::Healthy { version, .. } = &result
         {
-            host.observe_sidecar_healthy(pid, version, notice_gen);
+            if let Some(version) = version {
+                host.observe_sidecar_healthy(pid, version, notice_gen);
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            if !was_healthy {
+                host.retry_sidecar_plugins_if_failed(&key);
+            }
         }
         if fresh_sidecar
             && let Some((actual, _)) = discovered
@@ -654,6 +662,7 @@ fn probe(host: &dyn ServerRuntimeHost, key: &ServerKey, attempt: Attempt) -> Opt
     let conn = HEALTH.with_borrow(|h| h.conns.get(key).cloned())?;
     let server = super::registry::server_for(&conn)?;
     let discover_sidecar = key.is_sidecar() && !super::has_explicit_server() && !super::local_server_disabled();
+    let local_sidecar = discover_sidecar && super::runtime::is_local_sidecar(key);
     let ask_home = HEALTH.with_borrow(|h| !h.homes.contains_key(key));
     if !discover_sidecar
         && !ask_home
@@ -686,11 +695,21 @@ fn probe(host: &dyn ServerRuntimeHost, key: &ServerKey, attempt: Attempt) -> Opt
             notice_gen: outcome.notice_gen,
             discovered: outcome.discovered,
         });
-        let Some((dir, project_dir)) = (ask_home && healthy)
-            .then(|| opencode_kit::async_task::block_on_fast(outcome.server.get_json_with("/api/location", opencode_kit::project::parse_location_dirs_bytes)).ok())
-            .flatten()
-        else { return };
-        let home = infer_home_dir(dir.as_deref(), project_dir.as_deref());
+        if !ask_home || !healthy {
+            return;
+        }
+        let home = if local_sidecar && outcome.server.is_local() {
+            // The managed local sidecar runs on this machine with `current_dir(home)`. Use the
+            // local home directly instead of `GET /api/location`, which resolves and unarchives it.
+            crate::dirs::home()
+        } else {
+            let Ok((dir, project_dir)) = opencode_kit::async_task::block_on_fast(
+                outcome.server.get_json_with("/api/location", opencode_kit::project::parse_location_dirs_bytes),
+            ) else {
+                return;
+            };
+            infer_home_dir(dir.as_deref(), project_dir.as_deref())
+        };
         deliver(&send, &has_answers, wake.as_ref(), Answer::Home { key, home });
     });
     None

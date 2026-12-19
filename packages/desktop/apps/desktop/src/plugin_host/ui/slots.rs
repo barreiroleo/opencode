@@ -24,14 +24,14 @@ mod panel_slots;
 pub(crate) mod pills;
 
 pub use self::panel_slots::{
-    composer_before_slots, composer_toolbar_slots, composer_toolbar_slots_version, location_menu_slots, panel_end_slots,
+    composer_before_slots, composer_toolbar_slots, location_menu_slots, panel_end_slots,
     panel_end_slots_version, panel_new_list_slots, panel_new_slots, titlebar_end_slots,
 };
 
 pub use self::pills::{draft_pill_views, pill_views, sidebar_items, titlebar_items};
 pub(crate) use self::pills::composer_pill_fresh;
 pub(in crate::plugin_host) use self::pills::reconcile_pill_menu;
-pub(super) use self::pills::{cached_composer_pill, pill_tone_ink, request_pill_menu_reconcile};
+pub(super) use self::pills::{cached_composer_pill, pill_tone_ink, request_pill_menu_reconcile, with_cached_composer_pill};
 
 /// Memoized decoded result of a reactive plugin `show()` callback (titlebar items, composer pills).
 pub(crate) struct CachedView<T> {

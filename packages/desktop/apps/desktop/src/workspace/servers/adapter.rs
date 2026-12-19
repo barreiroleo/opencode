@@ -27,7 +27,7 @@ use serde_json::Value;
 
 pub use checkout::with_server;
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use checkout::{all_cache_refs, live_server_for_key, same_cache_refs};
+pub(crate) use checkout::{all_cache_refs, live_server_for_key, same_cache_refs, visit_parked_stores};
 pub(crate) use checkout::{
     runtime_drop_peer, runtime_keep_peer, runtime_peer, with_server_no_snap,
 };
@@ -463,6 +463,7 @@ impl ServerRuntimeHost for App {
     }
 
     fn finish_server_switch(&mut self) {
+        crate::start_location::cancel_pending_new_session(self);
         crate::surfaces::split::on_server_switch(self);
         if matches!(
             &*self.source,

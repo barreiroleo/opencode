@@ -107,12 +107,6 @@ pub fn composer_before_slots(app: &App, p: &Pal, draft: bool) -> Vec<El> {
     })
 }
 
-/// Version hash for `composer.toolbar`, so the cached toolbar region re-renders when a plugin
-/// slot's output changes. `0` when no plugin contributes the slot.
-pub fn composer_toolbar_slots_version(app: &App) -> u64 {
-    slot_surfaces_version(app, SlotName::ComposerToolbar)
-}
-
 /// Plugins' `composer.toolbar` slot content inside the composer toolbar before its spacer.
 pub fn composer_toolbar_slots(app: &App, p: &Pal, compact: bool) -> Vec<El> {
     let Some(found) = some_slots(app, SlotName::ComposerToolbar.as_str()) else { return Vec::new() };
