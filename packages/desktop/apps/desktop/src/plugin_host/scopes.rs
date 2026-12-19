@@ -171,7 +171,8 @@ pub(crate) fn bump_contribution(kind: ContributionKind, slot: Option<SlotName>) 
         | ContributionKind::Dialog
         | ContributionKind::Popover
         | ContributionKind::McpTool
-        | ContributionKind::Window => 0,
+        | ContributionKind::Window
+        | ContributionKind::ComposerKeyHandler => 0,
         ContributionKind::MentionProvider => MASK_COMPOSER,
     };
     bump_mask(mask);

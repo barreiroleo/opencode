@@ -63,6 +63,7 @@ pub struct Contribs {
     pub mcp_tools: Vec<Contrib<spec::McpToolSpec>>,
     pub windows: Vec<Contrib<spec::WindowSpec>>,
     pub mention_providers: Vec<Contrib<spec::MentionProviderSpec>>,
+    pub composer_key_handlers: Vec<Contrib<spec::ComposerKeyHandlerSpec>>,
 }
 
 /// Which half may add contribution `kind` (the contract's `halves`).
@@ -108,6 +109,7 @@ impl Contribs {
             K::McpTool => push(ctx, &mut self.mcp_tools, obj, key, warn),
             K::Window => push(ctx, &mut self.windows, obj, key, warn),
             K::MentionProvider => push(ctx, &mut self.mention_providers, obj, key, warn),
+            K::ComposerKeyHandler => push(ctx, &mut self.composer_key_handlers, obj, key, warn),
         }
     }
 
@@ -140,6 +142,7 @@ impl Contribs {
             K::McpTool => drop_id(&mut self.mcp_tools, id, |s| &s.name),
             K::Window => drop_id(&mut self.windows, id, |s| &s.id),
             K::MentionProvider => drop_id(&mut self.mention_providers, id, |s| &s.id),
+            K::ComposerKeyHandler => drop_id(&mut self.composer_key_handlers, id, |s| &s.id),
         }
     }
 }

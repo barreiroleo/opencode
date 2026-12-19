@@ -334,6 +334,7 @@ macro_rules! kinds {
             mcp_tools: McpToolSpec,
             windows: WindowSpec,
             mention_providers: MentionProviderSpec,
+            composer_key_handlers: ComposerKeyHandlerSpec,
         }
     };
 }

@@ -34,6 +34,7 @@ impl CapabilitySet {
             Capability::Power => 1 << 11,
             Capability::ServerRpc => 1 << 12,
             Capability::Shaders => 1 << 13,
+            Capability::ComposerKeys => 1 << 14,
         }
     }
 
@@ -124,6 +125,7 @@ pub const fn is_high_impact(cap: Capability) -> bool {
             | Capability::ServerWrite
             | Capability::Secrets
             | Capability::Shaders
+            | Capability::ComposerKeys
     )
 }
 
@@ -144,6 +146,7 @@ pub const fn i18n_key(cap: Capability) -> &'static str {
         Capability::Power => "rune.plugins.trust.capabilities.power",
         Capability::ServerRpc => "rune.plugins.trust.capabilities.serverRpc",
         Capability::Shaders => "rune.plugins.trust.capabilities.shaders",
+        Capability::ComposerKeys => "rune.plugins.trust.capabilities.composerKeys",
     }
 }
 
@@ -164,6 +167,7 @@ pub const fn label(cap: Capability) -> &'static str {
         Capability::Power => "Keep the display or system awake",
         Capability::ServerRpc => "Call server plugin RPC methods",
         Capability::Shaders => "Run custom GPU fragment shaders (WGSL)",
+        Capability::ComposerKeys => "Read and handle every key typed in the prompt",
     }
 }
 
