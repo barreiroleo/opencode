@@ -194,7 +194,7 @@ fn should_pass_through(ev: &KeyEvent, capture_keys: bool) -> bool {
     matches!(ev.key, Key::Tab | Key::Escape | Key::Command(_)) || ev.mods.cmd
 }
 
-fn key_fields(kind: &'static str, ev: &KeyEvent) -> Vec<(&'static str, Data)> {
+pub(crate) fn key_fields(kind: &'static str, ev: &KeyEvent) -> Vec<(&'static str, Data)> {
     let (key, text) = key_name_and_text(ev);
     let mut fields = vec![
         ("kind", Data::String(kind.into())),

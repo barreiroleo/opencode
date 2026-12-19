@@ -302,6 +302,7 @@ fn add(ctx: &mut HostCtx<'_>, vmx: &Rc<Vmx>, kind: ContributionKind, spec_val: V
     match kind {
         ContributionKind::ServerSource => half.require(Capability::Servers, "ctx.AddServerSource")?,
         ContributionKind::Window => half.require(Capability::Windows, "ctx.AddWindow")?,
+        ContributionKind::ComposerKeyHandler => half.require(Capability::ComposerKeys, "ctx.AddComposerKeyHandler")?,
         _ => {}
     }
     let id_key = ctx.key(if kind == ContributionKind::McpTool { "name" } else { "id" });
