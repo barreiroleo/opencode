@@ -58,6 +58,7 @@ pub const KEY_REVEAL_CARET: Key = Key::new("RevealCaret");
 pub const KEY_UNDO_DEPTH: Key = Key::new("UndoDepth");
 pub const KEY_PILLS: Key = Key::new("Pills");
 pub const KEY_REPLACE_RANGES: Key = Key::new("ReplaceRanges");
+pub const KEY_SET_DECORATIONS: Key = Key::new("SetDecorations");
 
 /// Typed host implementation trait for `Composer`.
 pub trait Service: 'static {
@@ -125,6 +126,8 @@ pub trait Service: 'static {
     fn pills(&self, ctx: &mut HostCtx<'_>) -> JsResult<Encoded<Vec<spec::ComposerPill>>>;
     /// Applies edit ops the way a key handler's result does, outside a key event: consecutive `replace` ops form one undo step, `undo` and `redo` step the history, a range that cuts a pill covers it, and `selection` is set afterwards. Like the other editing methods it takes effect on the next host poll. Returns false when no composer is active.
     fn replace_ranges(&self, ctx: &mut HostCtx<'_>, ops: Vec<spec::ComposerEditOp>, selection: Option<spec::ComposerKeySelection>) -> JsResult<bool>;
+    /// Paints `decor` over the composer's text the way a key handler's `decor` does, outside a key event, such as to end a yank flash. Offsets count in the text the previous composer edits leave. Like the other editing methods it takes effect on the next host poll.
+    fn set_decorations(&self, ctx: &mut HostCtx<'_>, decor: spec::ComposerDecorations) -> JsResult<()>;
 }
 
 /// Registers all `Composer` methods on `obj` using static keys after checking `half`.
@@ -274,10 +277,15 @@ pub fn register<S: Service>(ctx: &mut HostCtx<'_>, obj: Val, half: spec::Half, s
     method(ctx, obj, KEY_PILLS.as_str(), move |ctx, _args| {
         Ok(svc_30.pills(ctx)?.into_val(ctx))
     });
+    let svc_31 = Rc::clone(&svc);
     method(ctx, obj, KEY_REPLACE_RANGES.as_str(), move |ctx, args| {
         let p0 = arg_record_vec::<spec::ComposerEditOp>(ctx, args, 0, "ComposerEditOp")?;
         let p1 = arg_opt_record::<spec::ComposerKeySelection>(ctx, args, 1, "ComposerKeySelection")?;
-        Ok(svc.replace_ranges(ctx, p0, p1)?.encode_val(ctx))
+        Ok(svc_31.replace_ranges(ctx, p0, p1)?.encode_val(ctx))
+    });
+    method(ctx, obj, KEY_SET_DECORATIONS.as_str(), move |ctx, args| {
+        let p0 = arg_decode::<spec::ComposerDecorations>(ctx, args, 0, "ComposerDecorations")?;
+        Ok(svc.set_decorations(ctx, p0)?.encode_val(ctx))
     });
     Ok(())
 }

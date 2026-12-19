@@ -11,19 +11,6 @@ use serde_json::Value;
 use super::*;
 use crate::{ColorSpec, impl_record};
 
-/// An installed OS text-to-speech voice returned by `Audio.VoicesAsync`.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AudioVoice {
-    /// Platform voice identifier accepted by `Audio.SpeakAsync`.
-    pub id: String,
-    /// Human-readable voice name.
-    pub name: String,
-    /// Voice locale tag, such as `en-US` or `en_US`.
-    pub locale: String,
-}
-impl_record!(AudioVoice, ["id", "name", "locale"], [], []);
-
 /// An audio capture device returned by `Audio.ListInputDevicesAsync`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -284,6 +271,31 @@ pub struct ComposerKeySelection {
 }
 impl_record!(ComposerKeySelection, ["anchor", "focus"], [], []);
 
+/// A range of the composer's text a plugin paints, as a half-open range in UTF-16 code units of `Composer.Text()`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComposerDecorationRange {
+    /// Where it starts.
+    pub start: i64,
+    /// Where it ends, exclusive. Empty and inverted ranges are ignored, and a range that cuts a pill grows to cover it.
+    pub end: i64,
+    /// `"visual"` paints it as a selection, `"yank"` as a yank flash. Other values are ignored.
+    pub kind: String,
+}
+impl_record!(ComposerDecorationRange, ["start", "end", "kind"], [], []);
+
+/// What a plugin paints over the composer's text without changing its selection. Each value replaces everything the plugin painted before, and an empty one clears it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComposerDecorations {
+    /// Draw a collapsed caret over the character after it, in inverted colors, instead of a bar. At the end of a line, at the end of the text and on a pill it draws a wide bar, and an empty composer keeps the native caret.
+    pub block: Option<bool>,
+    /// Ranges to paint, any number of them, such as one per line of a block selection.
+    #[serde(default, deserialize_with = "crate::lenient::opt_seq")]
+    pub ranges: Option<Vec<ComposerDecorationRange>>,
+}
+impl_record!(ComposerDecorations, ["block", "ranges"], [], []);
+
 /// What `ComposerKeyHandlerSpec.onKey` returns to take a key.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -299,8 +311,10 @@ pub struct ComposerKeyResult {
     pub reveal: Option<bool>,
     /// A host action run after the edits, the selection and `reveal`, in the same key event: `"submit"` (what Enter does, ignored while the key repeats), `"historyPrev"` and `"historyNext"` (what ArrowUp and ArrowDown do over an empty prompt or a recalled one), `"newline"` (what Shift+Enter does), `"suggestNext"`, `"suggestPrev"` and `"suggestAccept"` (Down, Up and Tab in an open suggestion list, doing nothing when none is open). Any other value, or one that does not apply now, is ignored.
     pub action: Option<String>,
+    /// What to paint over the composer's text, applied after the edits and the selection, in the text they leave. Omitted leaves the plugin's decorations as they are and `{}` clears them. Any change to the text and a route change clear them, and they are hidden while an IME is composing. Takes effect only with `consume: true`.
+    pub decor: Option<ComposerDecorations>,
 }
-impl_record!(ComposerKeyResult, ["consume", "ops", "selection", "reveal", "action"], [], []);
+impl_record!(ComposerKeyResult, ["consume", "ops", "selection", "reveal", "action", "decor"], [], []);
 
 /// One row of the menu a composer pill opens.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

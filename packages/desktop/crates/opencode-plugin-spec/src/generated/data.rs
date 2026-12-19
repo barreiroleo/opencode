@@ -1148,3 +1148,16 @@ pub struct AudioPlayOptions {
     pub volume: Option<f64>,
 }
 impl_record!(AudioPlayOptions, ["volume"], [], []);
+
+/// An installed OS text-to-speech voice returned by `Audio.VoicesAsync`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioVoice {
+    /// Platform voice identifier accepted by `Audio.SpeakAsync`.
+    pub id: String,
+    /// Human-readable voice name.
+    pub name: String,
+    /// Voice locale tag, such as `en-US` or `en_US`.
+    pub locale: String,
+}
+impl_record!(AudioVoice, ["id", "name", "locale"], [], []);

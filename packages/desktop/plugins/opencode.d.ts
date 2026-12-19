@@ -1,4 +1,4 @@
-// OpenCode plugin contract 1.23: TypeScript ambient declarations for Psychoscript JS plugins.
+// OpenCode plugin contract 1.24: TypeScript ambient declarations for Psychoscript JS plugins.
 // Generated from crates/opencode-plugin-spec/contract.json by `cargo run -p opencode-plugin-spec -- --write`. Do not edit.
 // Type-check plugins with `tsc --noEmit -p plugins/tsconfig.json`.
 
@@ -10223,6 +10223,39 @@ interface ComposerKeySelection {
     focus: number;
 }
 
+/** A range of the composer's text a plugin paints, as a half-open range in UTF-16 code units of `Composer.Text()`. */
+interface ComposerDecorationRange {
+    /**
+     * Where it starts.
+     * @since 1.24
+     */
+    start: number;
+    /**
+     * Where it ends, exclusive. Empty and inverted ranges are ignored, and a range that cuts a pill grows to cover it.
+     * @since 1.24
+     */
+    end: number;
+    /**
+     * `"visual"` paints it as a selection, `"yank"` as a yank flash. Other values are ignored.
+     * @since 1.24
+     */
+    kind: string;
+}
+
+/** What a plugin paints over the composer's text without changing its selection. Each value replaces everything the plugin painted before, and an empty one clears it. */
+interface ComposerDecorations {
+    /**
+     * Draw a collapsed caret over the character after it, in inverted colors, instead of a bar. At the end of a line, at the end of the text and on a pill it draws a wide bar, and an empty composer keeps the native caret.
+     * @since 1.24
+     */
+    block?: boolean;
+    /**
+     * Ranges to paint, any number of them, such as one per line of a block selection.
+     * @since 1.24
+     */
+    ranges?: ComposerDecorationRange[];
+}
+
 /** What `ComposerKeyHandlerSpec.onKey` returns to take a key. */
 interface ComposerKeyResult {
     /**
@@ -10250,6 +10283,11 @@ interface ComposerKeyResult {
      * @since 1.23
      */
     action?: string;
+    /**
+     * What to paint over the composer's text, applied after the edits and the selection, in the text they leave. Omitted leaves the plugin's decorations as they are and `{}` clears them. Any change to the text and a route change clear them, and they are hidden while an IME is composing. Takes effect only with `consume: true`.
+     * @since 1.24
+     */
+    decor?: ComposerDecorations;
 }
 
 /** A key handler registered with `ctx.AddComposerKeyHandler`. */
@@ -13361,6 +13399,12 @@ interface ComposerService {
      * @since 1.23
      */
     ReplaceRanges(ops: ComposerEditOp[], selection?: ComposerKeySelection): boolean;
+    /**
+     * Paints `decor` over the composer's text the way a key handler's `decor` does, outside a key event, such as to end a yank flash. Offsets count in the text the previous composer edits leave. Like the other editing methods it takes effect on the next host poll.
+     * @capability composer-keys
+     * @since 1.24
+     */
+    SetDecorations(decor: ComposerDecorations): void;
     /**
      * Fires non-blockingly when a prompt is submitted from the composer.
      * @since 1.22
