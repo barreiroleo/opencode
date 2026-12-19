@@ -8,7 +8,7 @@ use rune_psychoscript::Data;
 
 use crate::App;
 use crate::plugin_host::cx;
-use crate::plugin_host::native::browser::composer_edit;
+use super::composer_edit;
 use crate::plugin_host::runtime::engine;
 use crate::plugin_host::ui::surface::key_fields;
 

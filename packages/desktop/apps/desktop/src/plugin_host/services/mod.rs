@@ -12,6 +12,7 @@ pub mod askpass;
 pub mod audio;
 pub mod browser_contract;
 pub mod comments;
+mod composer_edit;
 pub mod composer_keys;
 pub mod composer_state;
 pub mod diag;
