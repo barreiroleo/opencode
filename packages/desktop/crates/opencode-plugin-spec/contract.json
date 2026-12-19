@@ -596,7 +596,8 @@
       { "value": "clipboard-read", "since": "1.20", "doc": "Read content from the system clipboard (`System.ClipboardImageAsync`)." },
       { "value": "power", "since": "1.20", "doc": "Prevent the display or system from sleeping (`Power`)." },
       { "value": "server-rpc", "since": "1.22", "doc": "Call server plugin RPC methods (`Server.RpcAsync`). Automatically implied by `server-write` for backwards compatibility." },
-      { "value": "shaders", "since": "1.22", "doc": "Compile and run custom WGSL fragment shaders (`Shaders.Create`, `Load`, `Release`, `Status`, `SetWindowShader`, and `ui.shader` with `shader`) and attach whole-window `ColorMatrix` filters (`Shaders.SetWindowFilter(\"window\", ...)`). High-impact: an adversarial infinite loop can stall or reset the GPU driver, and a whole-window filter can obscure all window chrome." }
+      { "value": "shaders", "since": "1.22", "doc": "Compile and run custom WGSL fragment shaders (`Shaders.Create`, `Load`, `Release`, `Status`, `SetWindowShader`, and `ui.shader` with `shader`) and attach whole-window `ColorMatrix` filters (`Shaders.SetWindowFilter(\"window\", ...)`). High-impact: an adversarial infinite loop can stall or reset the GPU driver, and a whole-window filter can obscure all window chrome." },
+      { "value": "composer-keys", "since": "1.23", "doc": "Intercept every key pressed in the prompt composer before the host handles it, and edit its text synchronously (`ctx.AddComposerKeyHandler`)." }
     ] },
     { "name": "ShaderTarget", "rust": true, "doc": "Shell region a plugin window shader or color filter attaches to.", "values": [
       { "value": "window", "since": "1.22", "doc": "The entire window root." },
@@ -2341,6 +2342,37 @@
       { "name": "prefix", "type": "string?", "since": "1.22", "doc": "Optional trigger prefix (e.g. `\"pr:\"`)." },
       { "name": "query", "type": "(text: string, context: MentionProviderContext) -> { MentionItem }", "since": "1.22", "doc": "Synchronous callback returning matching items. Combined output is capped at 32 items aggregate across all providers, with a 500 ms inter-callback time budget and a 500 ms context-keyed TTL cache." }
     ] },
+    { "name": "ComposerKeyEvent", "kind": "record", "rust": true, "doc": "A key pressed in the composer, passed to `ComposerKeyHandlerSpec.onKey`.", "fields": [
+      { "name": "key", "type": "string", "since": "1.23", "doc": "The key's name (`\"a\"`, `\"Escape\"`, `\"Enter\"`, `\"ArrowLeft\"`), as in `ui.surface` key events." },
+      { "name": "text", "type": "string?", "since": "1.23", "doc": "The text the key types, when it types any." },
+      { "name": "shift", "type": "boolean", "since": "1.23", "doc": "Shift is held." },
+      { "name": "ctrl", "type": "boolean", "since": "1.23", "doc": "Control is held." },
+      { "name": "alt", "type": "boolean", "since": "1.23", "doc": "Alt (Option) is held." },
+      { "name": "meta", "type": "boolean", "since": "1.23", "doc": "The logo key (Windows, Super) is held." },
+      { "name": "mod", "type": "boolean", "since": "1.23", "doc": "The platform's command modifier is held (Command on macOS, Control elsewhere)." },
+      { "name": "repeat", "type": "boolean", "since": "1.23", "doc": "The key is auto-repeating." }
+    ] },
+    { "name": "ComposerEditOp", "kind": "record", "rust": true, "doc": "One edit in a `ComposerKeyResult`.", "fields": [
+      { "name": "kind", "type": "string", "since": "1.23", "doc": "`\"replace\"`, the only kind so far. Others are ignored." },
+      { "name": "start", "type": "integer", "since": "1.23", "doc": "Start of the replaced range, in UTF-16 code units, counted in the text left by the previous edit." },
+      { "name": "stop", "type": "integer", "since": "1.23", "doc": "End of the replaced range, in UTF-16 code units." },
+      { "name": "text", "type": "string", "since": "1.23", "doc": "What takes the range's place (may be empty)." }
+    ] },
+    { "name": "ComposerKeySelection", "kind": "record", "rust": true, "doc": "A selection in UTF-16 code units.", "fields": [
+      { "name": "anchor", "type": "integer", "since": "1.23", "doc": "Where the selection starts." },
+      { "name": "focus", "type": "integer", "since": "1.23", "doc": "Where the caret sits." }
+    ] },
+    { "name": "ComposerKeyResult", "kind": "record", "rust": true, "doc": "What `ComposerKeyHandlerSpec.onKey` returns to take a key.", "fields": [
+      { "name": "consume", "type": "boolean", "since": "1.23", "doc": "`true` takes the key, so the host does nothing else with it. Anything else lets the key through untouched." },
+      { "name": "ops", "type": "{ ComposerEditOp }?", "since": "1.23", "doc": "Edits applied in order as one undo step." },
+      { "name": "selection", "type": "ComposerKeySelection?", "since": "1.23", "doc": "The selection after the edits." },
+      { "name": "reveal", "type": "boolean?", "since": "1.23", "doc": "Scroll the caret into view." }
+    ] },
+    { "name": "ComposerKeyHandlerSpec", "kind": "record", "rust": true, "doc": "A key handler registered with `ctx.AddComposerKeyHandler`.", "fields": [
+      { "name": "id", "type": "string", "since": "1.23", "doc": "Its id within the plugin." },
+      { "name": "order", "type": "number?", "since": "1.23", "doc": "Handlers run in ascending order, ties by plugin id. Defaults to 0." },
+      { "name": "onKey", "type": "(event: ComposerKeyEvent) -> ComposerKeyResult | boolean?", "since": "1.23", "doc": "Called synchronously for every key pressed in the composer outside IME composition, before the host handles it. Return `true` or a result with `consume: true` to take the key; return `false` or nothing to let it through. A throw, a Promise or any other value lets it through and applies nothing." }
+    ] },
     { "name": "TitlebarItemSpec", "kind": "record", "rust": true, "official": "TitlebarItem", "doc": "A pill at the titlebar's end.", "fields": [
       { "name": "id", "type": "string", "doc": "Its id within the plugin." },
       { "name": "show", "type": "() -> TitlebarItemView?", "doc": "What it shows, or `null | undefined` to hide it. Called again after `Contribution.Refresh` and after any signal the plugin fires." },
@@ -3012,7 +3044,8 @@
     { "kind": "popover", "method": "AddPopover", "spec": "PopoverSpec", "halves": ["window"], "doc": "Adds popover content, opened with `Popover.Open` or `ui.flyoutRow`." },
     { "kind": "mcpTool", "method": "AddMcpTool", "spec": "McpToolSpec", "halves": ["window", "app"], "doc": "Adds a tool to the app's client MCP server." },
     { "kind": "window", "method": "AddWindow", "spec": "WindowSpec", "halves": ["window"], "capability": "windows", "since": "1.14", "doc": "Adds a floating or auxiliary Rune window, opened and managed through the `Windows` service." },
-    { "kind": "mentionProvider", "method": "AddMentionProvider", "spec": "MentionProviderSpec", "halves": ["window"], "since": "1.22", "doc": "Adds a custom `@` mention provider to the composer." }
+    { "kind": "mentionProvider", "method": "AddMentionProvider", "spec": "MentionProviderSpec", "halves": ["window"], "since": "1.22", "doc": "Adds a custom `@` mention provider to the composer." },
+    { "kind": "composerKeyHandler", "method": "AddComposerKeyHandler", "spec": "ComposerKeyHandlerSpec", "halves": ["window"], "capability": "composer-keys", "since": "1.23", "doc": "Adds a handler that sees every key pressed in the composer first and may consume it or edit its text." }
   ],
   "services": [
     { "name": "Sessions", "halves": ["window", "app"], "rust": true, "doc": "The sessions the app holds.", "members": [

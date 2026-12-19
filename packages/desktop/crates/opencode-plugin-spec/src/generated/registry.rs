@@ -51,6 +51,8 @@ string_enum! {
         Window = "window",
         /// Adds a custom `@` mention provider to the composer.
         MentionProvider = "mentionProvider",
+        /// Adds a handler that sees every key pressed in the composer first and may consume it or edit its text.
+        ComposerKeyHandler = "composerKeyHandler",
     }
 }
 
@@ -78,6 +80,7 @@ impl ContributionKind {
             Self::McpTool => "AddMcpTool",
             Self::Window => "AddWindow",
             Self::MentionProvider => "AddMentionProvider",
+            Self::ComposerKeyHandler => "AddComposerKeyHandler",
         }
     }
 
@@ -104,6 +107,7 @@ impl ContributionKind {
             Self::McpTool => "McpToolSpec",
             Self::Window => "WindowSpec",
             Self::MentionProvider => "MentionProviderSpec",
+            Self::ComposerKeyHandler => "ComposerKeyHandlerSpec",
         }
     }
 
@@ -130,6 +134,7 @@ impl ContributionKind {
             Self::McpTool => &[Half::Window, Half::App],
             Self::Window => &[Half::Window],
             Self::MentionProvider => &[Half::Window],
+            Self::ComposerKeyHandler => &[Half::Window],
         }
     }
 }

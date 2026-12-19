@@ -90,6 +90,7 @@ What a plugin half's setup function receives.
 | `AddMcpTool` | `(spec: McpToolSpec) => Contribution` | Adds a tool to the app's client MCP server. |
 | `AddWindow` | `(spec: WindowSpec) => Contribution` | Adds a floating or auxiliary Rune window, opened and managed through the `Windows` service. Requires capability: `"windows"`. |
 | `AddMentionProvider` | `(spec: MentionProviderSpec) => Contribution` | Adds a custom `@` mention provider to the composer. |
+| `AddComposerKeyHandler` | `(spec: ComposerKeyHandlerSpec) => Contribution` | Adds a handler that sees every key pressed in the composer first and may consume it or edit its text. Requires capability: `"composer-keys"`. |
 | `Disposing` | `Signal<[DisposeReason]>` | Fires as the half goes away with the reason (`"quit"`, `"reload"`, `"disable"`, or `"window-close"`). Existing 0-argument listeners ignore the argument. The host disconnects every connection afterwards. |
 | `FocusChanged` | `Signal<[boolean]>` | Fires as the window gains or loses focus. |
 
@@ -136,6 +137,7 @@ Every `Add*` method returns a handle the host withdraws with the plugin half. Ca
 | `mcpTool` | `AddMcpTool` | window, app | [`McpToolSpec`](#mcptoolspec) | McpTool |
 | `window` | `AddWindow` | window | [`WindowSpec`](#windowspec) | — Since 1.14. Requires capability: `"windows"`. |
 | `mentionProvider` | `AddMentionProvider` | window | [`MentionProviderSpec`](#mentionproviderspec) | — Since 1.22. |
+| `composerKeyHandler` | `AddComposerKeyHandler` | window | [`ComposerKeyHandlerSpec`](#composerkeyhandlerspec) | — Since 1.23. Requires capability: `"composer-keys"`. |
 
 ## Services
 
@@ -1906,6 +1908,7 @@ A privileged host capability a plugin requests in `plugin.toml` (`capabilities =
 | `"power"` | Prevent the display or system from sleeping (`Power`). Since 1.20. |
 | `"server-rpc"` | Call server plugin RPC methods (`Server.RpcAsync`). Automatically implied by `server-write` for backwards compatibility. Since 1.22. |
 | `"shaders"` | Compile and run custom WGSL fragment shaders (`Shaders.Create`, `Load`, `Release`, `Status`, `SetWindowShader`, and `ui.shader` with `shader`) and attach whole-window `ColorMatrix` filters (`Shaders.SetWindowFilter("window", ...)`). High-impact: an adversarial infinite loop can stall or reset the GPU driver, and a whole-window filter can obscure all window chrome. Since 1.22. |
+| `"composer-keys"` | Intercept every key pressed in the prompt composer before the host handles it, and edit its text synchronously (`ctx.AddComposerKeyHandler`). Since 1.23. |
 
 ### ShaderTarget
 
@@ -4849,6 +4852,62 @@ Custom `@` mention provider registered with `ctx.AddMentionProvider`.
 | `icon` | `IconName \| undefined` | Optional icon name. Since 1.22. |
 | `prefix` | `string \| undefined` | Optional trigger prefix (e.g. `"pr:"`). Since 1.22. |
 | `query` | `(text: string, context: MentionProviderContext) => MentionItem[]` | Synchronous callback returning matching items. Combined output is capped at 32 items aggregate across all providers, with a 500 ms inter-callback time budget and a 500 ms context-keyed TTL cache. Since 1.22. |
+
+### ComposerKeyEvent
+
+A key pressed in the composer, passed to `ComposerKeyHandlerSpec.onKey`.
+
+| Field | Type | Description |
+|---|---|---|
+| `key` | `string` | The key's name (`"a"`, `"Escape"`, `"Enter"`, `"ArrowLeft"`), as in `ui.surface` key events. Since 1.23. |
+| `text` | `string \| undefined` | The text the key types, when it types any. Since 1.23. |
+| `shift` | `boolean` | Shift is held. Since 1.23. |
+| `ctrl` | `boolean` | Control is held. Since 1.23. |
+| `alt` | `boolean` | Alt (Option) is held. Since 1.23. |
+| `meta` | `boolean` | The logo key (Windows, Super) is held. Since 1.23. |
+| `mod` | `boolean` | The platform's command modifier is held (Command on macOS, Control elsewhere). Since 1.23. |
+| `repeat` | `boolean` | The key is auto-repeating. Since 1.23. |
+
+### ComposerEditOp
+
+One edit in a `ComposerKeyResult`.
+
+| Field | Type | Description |
+|---|---|---|
+| `kind` | `string` | `"replace"`, the only kind so far. Others are ignored. Since 1.23. |
+| `start` | `number` | Start of the replaced range, in UTF-16 code units, counted in the text left by the previous edit. Since 1.23. |
+| `stop` | `number` | End of the replaced range, in UTF-16 code units. Since 1.23. |
+| `text` | `string` | What takes the range's place (may be empty). Since 1.23. |
+
+### ComposerKeySelection
+
+A selection in UTF-16 code units.
+
+| Field | Type | Description |
+|---|---|---|
+| `anchor` | `number` | Where the selection starts. Since 1.23. |
+| `focus` | `number` | Where the caret sits. Since 1.23. |
+
+### ComposerKeyResult
+
+What `ComposerKeyHandlerSpec.onKey` returns to take a key.
+
+| Field | Type | Description |
+|---|---|---|
+| `consume` | `boolean` | `true` takes the key, so the host does nothing else with it. Anything else lets the key through untouched. Since 1.23. |
+| `ops` | `ComposerEditOp[] \| undefined` | Edits applied in order as one undo step. Since 1.23. |
+| `selection` | `ComposerKeySelection \| undefined` | The selection after the edits. Since 1.23. |
+| `reveal` | `boolean \| undefined` | Scroll the caret into view. Since 1.23. |
+
+### ComposerKeyHandlerSpec
+
+A key handler registered with `ctx.AddComposerKeyHandler`.
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | `string` | Its id within the plugin. Since 1.23. |
+| `order` | `number \| undefined` | Handlers run in ascending order, ties by plugin id. Defaults to 0. Since 1.23. |
+| `onKey` | `(event: ComposerKeyEvent) => ComposerKeyResult \| boolean \| null \| undefined` | Called synchronously for every key pressed in the composer outside IME composition, before the host handles it. Return `true` or a result with `consume: true` to take the key; return `false` or nothing to let it through. A throw, a Promise or any other value lets it through and applies nothing. Since 1.23. |
 
 ### TitlebarItemSpec
 
