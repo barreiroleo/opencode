@@ -8,7 +8,9 @@ use session_view::composer::ComposerHost as _;
 use crate::App;
 use crate::plugin_host::editors::utf16_to_utf8;
 
-fn offset(text: &str, utf16: i64) -> usize {
+use super::decor::{self, Owner};
+
+pub(super) fn offset(text: &str, utf16: i64) -> usize {
     utf16_to_utf8(text, usize::try_from(utf16.max(0)).unwrap_or(usize::MAX))
 }
 
@@ -24,7 +26,7 @@ fn replace_of(op: &spec::ComposerEditOp) -> Option<Replace<'_>> {
 }
 
 /// Grows `a..b` to cover every pill it cuts into, like `replace_with_pill`.
-fn cover_pills(edit: &rune::TextEdit, mut a: usize, mut b: usize) -> (usize, usize) {
+pub(super) fn cover_pills(edit: &rune::TextEdit, mut a: usize, mut b: usize) -> (usize, usize) {
     for (r, _) in edit.pills() {
         let cuts = (r.start < b && a < r.end) || (a == b && r.start < a && a < r.end);
         if cuts {
@@ -103,13 +105,17 @@ pub fn replace_ranges(
     crate::plugin_host::bump_scope(crate::plugin_host::SurfaceScope::Composer);
 }
 
-/// Applies `ops`, then `selection`, then `reveal`, then `action`, and tells the composer it
-/// changed. The caller returns `true` from the key handler whatever this does.
-pub fn apply(app: &mut App, result: &spec::ComposerKeyResult, tx: &mut Tx) {
+/// Applies `ops`, then `selection`, then `reveal`, then `decor`, then `action`, and tells the
+/// composer it changed. `decor` comes before `action` because a submit clears the text it
+/// describes. The caller returns `true` from the key handler whatever this does.
+pub fn apply(app: &mut App, result: &spec::ComposerKeyResult, owner: &Owner, tx: &mut Tx) {
     tx.instant();
     apply_edits(app, result.ops.as_deref().unwrap_or_default(), result.selection.as_ref(), tx);
     if result.reveal == Some(true) {
         tx.scroll_into_view("prompt");
+    }
+    if let Some(d) = result.decor.as_ref() {
+        decor::set(app, owner, d, tx);
     }
     if let Some(action) = result.action.as_deref() {
         super::action::run(app, action, tx);

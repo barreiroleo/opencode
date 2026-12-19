@@ -397,6 +397,7 @@ fn composer_body_hash(
         (sh.finish(), (!presets).then(|| model_badge_stamp_for(s, provider, id)).flatten())
     });
     let ghost_ver = crate::plugin_host::services::composer_state::ghost_version(s);
+    let decor_ver = crate::plugin_host::services::composer::decor::version(s);
     let ghost_active = (ghost_ver != 0)
         .then(|| crate::plugin_host::services::composer_state::active_ghost_text(s));
     let add_menu = s.kernel.slots.untracked(&crate::add_menu::ADD_MENU);
@@ -455,7 +456,7 @@ fn composer_body_hash(
             super::composer_body_submit_flags(s, is_session_route, busy || editing || shell_mode || touch),
             composer_launch_token(s),
             composer_attachments_stamp(s),
-            ghost_ver,
+            (ghost_ver, decor_ver),
             ghost_active,
         ),
         (

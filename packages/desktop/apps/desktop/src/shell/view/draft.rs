@@ -50,6 +50,7 @@ pub(super) fn composer_stamp(s: &App, p: &Pal) -> u64 {
             pill_tip_ver,
             draft_pills_hash,
             crate::plugin_host::services::composer_state::ghost_version(s),
+            crate::plugin_host::services::composer::decor::version(s),
         ),
         (
             s.kernel.slots.version(&crate::egg::EGG),

@@ -554,6 +554,9 @@ impl ComposerHost for App {
     fn composer_ghost_text(&self) -> Option<(&str, &str)> {
         crate::plugin_host::services::composer_state::active_ghost_text(self)
     }
+    fn composer_decor(&self) -> Option<&session_view::composer::Decor> {
+        crate::plugin_host::services::composer::decor::active(self)
+    }
     fn composer_shell_mode(&self) -> bool {
         self.kernel.slots.get(&crate::add_menu::ADD_MENU).shell()
     }
