@@ -279,7 +279,7 @@ pub struct ComposerDecorationRange {
     pub start: i64,
     /// Where it ends, exclusive. Empty and inverted ranges are ignored, and a range that cuts a pill grows to cover it.
     pub end: i64,
-    /// `"visual"` paints it as a selection, `"yank"` as a yank flash. Other values are ignored.
+    /// `"visual"` paints it as a selection, `"yank"` as a yank flash, `"search"` as a search match in a warm highlight that keeps the text color under a selection or flash. Other values are ignored.
     pub kind: String,
 }
 impl_record!(ComposerDecorationRange, ["start", "end", "kind"], [], []);

@@ -4913,7 +4913,7 @@ A range of the composer's text a plugin paints, as a half-open range in UTF-16 c
 |---|---|---|
 | `start` | `number` | Where it starts. Since 1.24. |
 | `end` | `number` | Where it ends, exclusive. Empty and inverted ranges are ignored, and a range that cuts a pill grows to cover it. Since 1.24. |
-| `kind` | `string` | `"visual"` paints it as a selection, `"yank"` as a yank flash. Other values are ignored. Since 1.24. |
+| `kind` | `string` | `"visual"` paints it as a selection, `"yank"` as a yank flash, `"search"` as a search match in a warm highlight that keeps the text color under a selection or flash. Other values are ignored. Since 1.24. |
 
 ### ComposerDecorations
 
