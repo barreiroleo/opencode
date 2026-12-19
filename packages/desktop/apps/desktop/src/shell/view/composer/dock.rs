@@ -394,6 +394,7 @@ fn composer_body_hash(
         .then(|| model_badge_stamp_for(s, &selected.model.provider, &selected.model.id))
         .flatten();
     let ghost_ver = crate::plugin_host::services::composer_state::ghost_version(s);
+    let decor_ver = crate::plugin_host::services::composer::decor::version(s);
     let ghost_active = (ghost_ver != 0)
         .then(|| crate::plugin_host::services::composer_state::active_ghost_text(s));
     let add_menu = s.kernel.slots.untracked(&crate::add_menu::ADD_MENU);
@@ -448,7 +449,7 @@ fn composer_body_hash(
             chrome_stamp,
             composer_launch_token(s),
             composer_attachments_stamp(s, session_id),
-            ghost_ver,
+            (ghost_ver, decor_ver),
             ghost_active,
         ),
         (

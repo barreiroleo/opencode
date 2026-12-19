@@ -197,6 +197,7 @@ impl opencode_kernel::Feature<App> for PluginHostFeature {
         builder.register_slot(&memory::GC_CURSOR);
         builder.register_slot(&services::timeline::TIMELINE_NAV);
         builder.register_slot(&services::composer_state::COMPOSER_GHOST);
+        builder.register_slot(&services::composer::decor::COMPOSER_DECOR);
         builder.register_slot(&services::composer_state::COMPOSER_ATTACHMENTS);
         builder.register_slot(&services::comments::COMMENTS_BRIDGE);
         builder.register_slot(&super::native::sidebar::PLUGIN_PANEL_SIDEBARS);

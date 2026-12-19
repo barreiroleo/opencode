@@ -12,6 +12,7 @@ use crate::plugin_host::editors::utf8_to_utf16;
 use crate::plugin_host::runtime::engine;
 use crate::plugin_host::ui::surface::key_fields;
 
+use super::decor::Owner;
 use super::edit as composer_edit;
 
 /// What a handler asked for. Anything unparseable is [`Verdict::Pass`].
@@ -26,12 +27,12 @@ pub fn handle(app: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if app.composer.is_composing() {
         return false;
     }
-    let Some(result) = first_consumer(app, ev, tx) else { return false };
-    composer_edit::apply(app, &result, tx);
+    let Some((result, owner)) = first_consumer(app, ev, tx) else { return false };
+    composer_edit::apply(app, &result, &owner, tx);
     true
 }
 
-fn first_consumer(app: &App, ev: &KeyEvent, tx: &Tx) -> Option<spec::ComposerKeyResult> {
+fn first_consumer(app: &App, ev: &KeyEvent, tx: &Tx) -> Option<(spec::ComposerKeyResult, Owner)> {
     let plugins = rune::Tracked::untracked(&app.plugins);
     let mut handlers = Vec::new();
     for (_, p) in plugins.running() {
@@ -52,7 +53,7 @@ fn first_consumer(app: &App, ev: &KeyEvent, tx: &Tx) -> Option<spec::ComposerKey
         let Some(script) = p.adopted_script() else { continue };
         let raw = cx::enter(app, || (eng.eval_fn)(script, &f, std::slice::from_ref(&event)));
         if let Verdict::Consume(r) = verdict(raw) {
-            return Some(r);
+            return Some((r, Owner { plugin: p.manifest.id.to_string(), vm: p.half.adopted_vm.get() }));
         }
     }
     None

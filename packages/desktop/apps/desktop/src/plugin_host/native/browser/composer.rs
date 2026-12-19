@@ -10,6 +10,7 @@ use session_view::composer::ComposerHost as _;
 
 use super::super::super::cx::{self, Dep, Request};
 use super::super::super::services::{composer_state, lazy_signals, spec_half, with_app};
+use super::super::super::services::composer::decor::Owner;
 use super::super::super::vm::Vmx;
 use crate::{App, Route};
 
@@ -500,6 +501,14 @@ impl binding::Service for ComposerServiceHost {
             crate::plugin_host::services::composer::edit::replace_ranges(s, &ops, selection.as_ref(), tx);
         })?;
         Ok(true)
+    }
+
+    fn set_decorations(&self, _ctx: &mut HostCtx<'_>, decor: spec::ComposerDecorations) -> JsResult<()> {
+        self.vmx.half.require(spec::Capability::ComposerKeys, "Composer.SetDecorations")?;
+        let owner = Owner { plugin: self.vmx.half.id.to_string(), vm: Some(self.vmx.vm.get()) };
+        composer_later("Composer.SetDecorations", move |s, tx| {
+            crate::plugin_host::services::composer::decor::set(s, &owner, &decor, tx);
+        })
     }
 
     fn reveal_caret(&self, _ctx: &mut HostCtx<'_>) -> JsResult<()> {
