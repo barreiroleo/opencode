@@ -495,7 +495,7 @@ impl binding::Service for ComposerServiceHost {
         cx::read(Dep::ComposerText);
         with_app("Composer.Pills", |app| {
             let text = &app.composer.text;
-            let pills = app
+            let pills: Vec<spec::ComposerPill> = app
                 .composer
                 .pills()
                 .map(|(r, id)| spec::ComposerPill {
