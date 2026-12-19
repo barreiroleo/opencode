@@ -1,4 +1,4 @@
-# OpenCode plugin API reference (contract 1.23)
+# OpenCode plugin API reference (contract 1.24)
 
 > Generated from crates/opencode-plugin-spec/contract.json by `cargo run -p opencode-plugin-spec -- --write`. Do not edit. For a walkthrough, read [Writing a plugin](writing-a-plugin.md).
 
@@ -6,7 +6,7 @@ Contents: [Versioning](#versioning) · [Modules and globals](#modules-and-global
 
 ## Versioning
 
-Contract versions are `MAJOR.MINOR`. This is contract `1.23`.
+Contract versions are `MAJOR.MINOR`. This is contract `1.24`.
 
 - A plugin names the contract it targets in plugin.toml: `contract = "1.0"`.
 - Minor versions (1.1, 1.2, …) only add: new optional properties on `ui.*` nodes and specs, new semantic tokens (each with a 1.0 fallback token), new services, methods, signals, contribution kinds and enum values. A plugin that targets 1.0 runs unchanged on every 1.x host.
@@ -555,6 +555,7 @@ The active session's or draft's composer. Halves: window.
 | `.UndoDepth` | `() => number` | How many steps the composer's undo history holds. Since 1.23. |
 | `.Pills` | `() => ComposerPill[]` | The pills in `Composer.Text()`, in order, with UTF-16 offsets. Since 1.23. |
 | `.ReplaceRanges` | `(ops: ComposerEditOp[], selection?: ComposerKeySelection) => boolean` | Applies edit ops the way a key handler's result does, outside a key event: consecutive `replace` ops form one undo step, `undo` and `redo` step the history, a range that cuts a pill covers it, and `selection` is set afterwards. Like the other editing methods it takes effect on the next host poll. Returns false when no composer is active. Since 1.23. |
+| `.SetDecorations` | `(decor: ComposerDecorations) => void` | Paints `decor` over the composer's text the way a key handler's `decor` does, outside a key event, such as to end a yank flash. Offsets count in the text the previous composer edits leave. Like the other editing methods it takes effect on the next host poll. Since 1.24. Requires capability: `"composer-keys"`. |
 | `.Submitted` | `Signal<[ComposerSubmittedEvent]>` | Fires non-blockingly when a prompt is submitted from the composer. Since 1.22. |
 
 ### Office
@@ -4889,6 +4890,25 @@ A selection in UTF-16 code units.
 | `anchor` | `number` | Where the selection starts. Since 1.23. |
 | `focus` | `number` | Where the caret sits. Since 1.23. |
 
+### ComposerDecorationRange
+
+A range of the composer's text a plugin paints, as a half-open range in UTF-16 code units of `Composer.Text()`.
+
+| Field | Type | Description |
+|---|---|---|
+| `start` | `number` | Where it starts. Since 1.24. |
+| `end` | `number` | Where it ends, exclusive. Empty and inverted ranges are ignored, and a range that cuts a pill grows to cover it. Since 1.24. |
+| `kind` | `string` | `"visual"` paints it as a selection, `"yank"` as a yank flash. Other values are ignored. Since 1.24. |
+
+### ComposerDecorations
+
+What a plugin paints over the composer's text without changing its selection. Each value replaces everything the plugin painted before, and an empty one clears it.
+
+| Field | Type | Description |
+|---|---|---|
+| `block` | `boolean \| undefined` | Draw a collapsed caret over the character after it, in inverted colors, instead of a bar. At the end of a line, at the end of the text and on a pill it draws a wide bar, and an empty composer keeps the native caret. Since 1.24. |
+| `ranges` | `ComposerDecorationRange[] \| undefined` | Ranges to paint, any number of them, such as one per line of a block selection. Since 1.24. |
+
 ### ComposerKeyResult
 
 What `ComposerKeyHandlerSpec.onKey` returns to take a key.
@@ -4900,6 +4920,7 @@ What `ComposerKeyHandlerSpec.onKey` returns to take a key.
 | `selection` | `ComposerKeySelection \| undefined` | The selection after the edits. Since 1.23. |
 | `reveal` | `boolean \| undefined` | Scroll the caret into view. Since 1.23. |
 | `action` | `string \| undefined` | A host action run after the edits, the selection and `reveal`, in the same key event: `"submit"` (what Enter does, ignored while the key repeats), `"historyPrev"` and `"historyNext"` (what ArrowUp and ArrowDown do over an empty prompt or a recalled one), `"newline"` (what Shift+Enter does), `"suggestNext"`, `"suggestPrev"` and `"suggestAccept"` (Down, Up and Tab in an open suggestion list, doing nothing when none is open). Any other value, or one that does not apply now, is ignored. Since 1.23. |
+| `decor` | `ComposerDecorations \| undefined` | What to paint over the composer's text, applied after the edits and the selection, in the text they leave. Omitted leaves the plugin's decorations as they are and `{}` clears them. Any change to the text and a route change clear them, and they are hidden while an IME is composing. Takes effect only with `consume: true`. Since 1.24. |
 
 ### ComposerKeyHandlerSpec
 
