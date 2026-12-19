@@ -552,6 +552,8 @@ The active session's or draft's composer. Halves: window.
 | `.Selection` | `() => EditorSelection` | The composer's active selection range in 0-based UTF-16 code-unit offsets. Since 1.22. |
 | `.SetSelection` | `(anchor: number, focus: number) => boolean` | Sets the composer's selection range in 0-based UTF-16 code-unit offsets. Since 1.22. |
 | `.RevealCaret` | `() => void` | Scrolls the composer field so the caret is visible. Since 1.22. |
+| `.UndoDepth` | `() => number` | How many steps the composer's undo history holds. Since 1.23. |
+| `.Pills` | `() => ComposerPill[]` | The pills in `Composer.Text()`, in order, with UTF-16 offsets. Since 1.23. |
 | `.Submitted` | `Signal<[ComposerSubmittedEvent]>` | Fires non-blockingly when a prompt is submitted from the composer. Since 1.22. |
 
 ### Office
@@ -4859,10 +4861,20 @@ One edit in a `ComposerKeyResult`.
 
 | Field | Type | Description |
 |---|---|---|
-| `kind` | `string` | `"replace"`, the only kind so far. Others are ignored. Since 1.23. |
-| `start` | `number` | Start of the replaced range, in UTF-16 code units, counted in the text left by the previous edit. Since 1.23. |
-| `stop` | `number` | End of the replaced range, in UTF-16 code units. Since 1.23. |
-| `text` | `string` | What takes the range's place (may be empty). Since 1.23. |
+| `kind` | `string` | `"replace"`, `"undo"` or `"redo"`. Others are ignored. `undo` and `redo` each step the composer's history once, outside the undo group of the `replace` ops around them, and ignore `start`, `stop` and `text`. After them the selection is the one the history restores unless the result gives `selection`. A `replace` range that cuts a pill grows to cover the whole pill. Since 1.23. |
+| `start` | `number \| undefined` | Required for `replace`. Start of the replaced range, in UTF-16 code units, counted in the text left by the previous edit. Since 1.23. |
+| `stop` | `number \| undefined` | Required for `replace`. End of the replaced range, in UTF-16 code units. Since 1.23. |
+| `text` | `string \| undefined` | Required for `replace`. What takes the range's place (may be empty). Since 1.23. |
+
+### ComposerPill
+
+A pill in the composer's text.
+
+| Field | Type | Description |
+|---|---|---|
+| `start` | `number` | Where it starts, in UTF-16 code units of `Composer.Text()`. Since 1.23. |
+| `stop` | `number` | Where it ends, in UTF-16 code units. Since 1.23. |
+| `id` | `string` | The id it carries. Since 1.23. |
 
 ### ComposerKeySelection
 
@@ -4880,7 +4892,7 @@ What `ComposerKeyHandlerSpec.onKey` returns to take a key.
 | Field | Type | Description |
 |---|---|---|
 | `consume` | `boolean` | `true` takes the key, so the host does nothing else with it. Anything else lets the key through untouched. Since 1.23. |
-| `ops` | `ComposerEditOp[] \| undefined` | Edits applied in order as one undo step. Since 1.23. |
+| `ops` | `ComposerEditOp[] \| undefined` | Edits applied in order. Consecutive `replace` ops form one undo step. Since 1.23. |
 | `selection` | `ComposerKeySelection \| undefined` | The selection after the edits. Since 1.23. |
 | `reveal` | `boolean \| undefined` | Scroll the caret into view. Since 1.23. |
 

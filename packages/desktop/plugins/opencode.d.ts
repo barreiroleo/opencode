@@ -10139,25 +10139,44 @@ interface ComposerKeyEvent {
 /** One edit in a `ComposerKeyResult`. */
 interface ComposerEditOp {
     /**
-     * `"replace"`, the only kind so far. Others are ignored.
+     * `"replace"`, `"undo"` or `"redo"`. Others are ignored. `undo` and `redo` each step the composer's history once, outside the undo group of the `replace` ops around them, and ignore `start`, `stop` and `text`. After them the selection is the one the history restores unless the result gives `selection`. A `replace` range that cuts a pill grows to cover the whole pill.
      * @since 1.23
      */
     kind: string;
     /**
-     * Start of the replaced range, in UTF-16 code units, counted in the text left by the previous edit.
+     * Required for `replace`. Start of the replaced range, in UTF-16 code units, counted in the text left by the previous edit.
+     * @since 1.23
+     */
+    start?: number;
+    /**
+     * Required for `replace`. End of the replaced range, in UTF-16 code units.
+     * @since 1.23
+     */
+    stop?: number;
+    /**
+     * Required for `replace`. What takes the range's place (may be empty).
+     * @since 1.23
+     */
+    text?: string;
+}
+
+/** A pill in the composer's text. */
+interface ComposerPill {
+    /**
+     * Where it starts, in UTF-16 code units of `Composer.Text()`.
      * @since 1.23
      */
     start: number;
     /**
-     * End of the replaced range, in UTF-16 code units.
+     * Where it ends, in UTF-16 code units.
      * @since 1.23
      */
     stop: number;
     /**
-     * What takes the range's place (may be empty).
+     * The id it carries.
      * @since 1.23
      */
-    text: string;
+    id: string;
 }
 
 /** A selection in UTF-16 code units. */
@@ -10182,7 +10201,7 @@ interface ComposerKeyResult {
      */
     consume: boolean;
     /**
-     * Edits applied in order as one undo step.
+     * Edits applied in order. Consecutive `replace` ops form one undo step.
      * @since 1.23
      */
     ops?: ComposerEditOp[];
@@ -13292,6 +13311,16 @@ interface ComposerService {
      * @since 1.22
      */
     RevealCaret(): void;
+    /**
+     * How many steps the composer's undo history holds.
+     * @since 1.23
+     */
+    UndoDepth(): number;
+    /**
+     * The pills in `Composer.Text()`, in order, with UTF-16 offsets.
+     * @since 1.23
+     */
+    Pills(): ComposerPill[];
     /**
      * Fires non-blockingly when a prompt is submitted from the composer.
      * @since 1.22

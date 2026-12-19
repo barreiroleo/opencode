@@ -164,6 +164,27 @@ impl EncodeVal for spec::ComposerModel {
     }
 }
 
+/// Static property keys for `ComposerPill` (zero dynamic key interning).
+pub mod composer_pill {
+    use rune_psychoscript::bridge::Key;
+    pub const KEY_START: Key = Key::new("start");
+    pub const KEY_STOP: Key = Key::new("stop");
+    pub const KEY_ID: Key = Key::new("id");
+}
+
+impl EncodeVal for spec::ComposerPill {
+    fn encode_val(self, ctx: &mut HostCtx<'_>) -> Val {
+        let v_start = self.start.encode_val(ctx);
+        let v_stop = self.stop.encode_val(ctx);
+        let v_id = self.id.encode_val(ctx);
+        record(ctx, 3, |out| {
+            out.key_val(composer_pill::KEY_START, v_start);
+            out.key_val(composer_pill::KEY_STOP, v_stop);
+            out.key_val(composer_pill::KEY_ID, v_id);
+        })
+    }
+}
+
 /// Static property keys for `ConsoleEvalResult` (zero dynamic key interning).
 pub mod console_eval_result {
     use rune_psychoscript::bridge::Key;
@@ -408,24 +429,6 @@ impl EncodeVal for spec::DraftComment {
             out.key_val(draft_comment::KEY_STOP_LINE, v_stop_line);
             out.key_val(draft_comment::KEY_COMMENT, v_comment);
             if let Some(v) = v_side { out.key_val(draft_comment::KEY_SIDE, v); }
-        })
-    }
-}
-
-/// Static property keys for `EditorSelection` (zero dynamic key interning).
-pub mod editor_selection {
-    use rune_psychoscript::bridge::Key;
-    pub const KEY_START: Key = Key::new("start");
-    pub const KEY_STOP: Key = Key::new("stop");
-}
-
-impl EncodeVal for spec::EditorSelection {
-    fn encode_val(self, ctx: &mut HostCtx<'_>) -> Val {
-        let v_start = self.start.encode_val(ctx);
-        let v_stop = self.stop.encode_val(ctx);
-        record(ctx, 2, |out| {
-            out.key_val(editor_selection::KEY_START, v_start);
-            out.key_val(editor_selection::KEY_STOP, v_stop);
         })
     }
 }
