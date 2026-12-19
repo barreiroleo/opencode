@@ -4,10 +4,11 @@ use rune::{Color, El, TextEdit, TextStyle, Transition, col, el, icon, row};
 use rune_theme_opencode::icons as ic;
 
 use super::{
-    COMPOSER_MAX_H, ComposerHost, RADIUS, SHELL_PROMPT, attachments, composer_fill, field_menu,
+    COMPOSER_MAX_H, ComposerHost, Decor, RADIUS, SHELL_PROMPT, attachments, composer_fill, field_menu,
     ready, record_send_click, stop_from_click, stop_glyph_swap, stopping, submit_button,
     submit_ink,
 };
+use super::decor;
 use crate::palette::{Elevate as _, Pal};
 use crate::user_parts::composer_pill_style;
 
@@ -437,6 +438,7 @@ struct PromptPadPrep<'a> {
     fade: bool,
     empty: bool,
     ghost: Option<(&'a str, &'a str)>,
+    decor: Option<&'a Decor>,
     placeholder: (String, Color),
     assistive: bool,
     active_popup: Option<&'static str>,
@@ -454,6 +456,7 @@ fn prep_prompt_pad<'a, S: ComposerHost>(s: &'a S, p: &Pal, scope: &str) -> Promp
     let fade = s.composer_held_height().is_some() || prompt_multiline(edit, scope, min_editor_h);
     let empty = edit.text.is_empty();
     let ghost = (!edit.is_composing() && !shell).then(|| s.composer_ghost_text()).flatten();
+    let decor = s.composer_decor().filter(|_| !edit.is_composing());
     let ghost_color = |kind: &str| if kind == "status" { p.muted } else { p.faint };
     let placeholder = match ghost {
         Some((gt, kind)) if empty => (gt.to_owned(), ghost_color(kind)),
@@ -472,6 +475,7 @@ fn prep_prompt_pad<'a, S: ComposerHost>(s: &'a S, p: &Pal, scope: &str) -> Promp
         fade,
         empty,
         ghost,
+        decor,
         placeholder,
         assistive,
         active_popup,
@@ -525,6 +529,7 @@ fn prompt_pad_version<S: ComposerHost>(s: &S, p: &Pal, prep: &PromptPadPrep<'_>)
         (opencode_ui::style::touch_controls(), opencode_ui::keymap::overrides::version(), opencode_i18n::locale().id()),
         (prep.shell, prep.fade, prep.empty, prep.assistive, prep.spellcheck, prep.smart_period, prep.text_replacement),
         (prep.ghost, &prep.placeholder.0, prep.active_popup, prep.active_option.as_deref()),
+        prep.decor,
     )
         .hash(&mut h);
     h.finish()
@@ -564,6 +569,10 @@ fn finish_prompt_pad<S: ComposerHost>(s: &S, p: &Pal, prep: PromptPadPrep<'_>) -
             s.composer_send(tx);
         }
     });
+    let prompt = match prep.decor {
+        Some(d) => decor::paint(p, prompt, prep.edit, d),
+        None => prompt,
+    };
     prompt_pad_frame(p, prompt, prep.fade, prep.ghost, prep.empty)
 }
 
