@@ -55,14 +55,16 @@ impl App {
     }
 
     pub(super) fn composer_on_key_inner(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
-        if crate::plugin_host::services::composer::keys::handle(self, ev, tx) {
-            return true;
-        }
         crate::tab_hints::key_down(self, ev, tx);
         if crate::keys::field_overlay_key(self, ev, tx)
             || (!crate::key_sequence::is_pending(self)
                 && (crate::find::split::swallow_loading_key(self, ev, tx)
                     || crate::line_comments::split::swallow_pending_key(self, ev, tx)))
+        {
+            return true;
+        }
+        if !crate::key_sequence::is_pending(self)
+            && crate::plugin_host::services::composer::keys::handle(self, ev, tx)
         {
             return true;
         }
