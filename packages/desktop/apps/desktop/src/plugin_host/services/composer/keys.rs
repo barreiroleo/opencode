@@ -36,6 +36,9 @@ fn first_consumer(app: &App, ev: &KeyEvent, tx: &Tx) -> Option<(spec::ComposerKe
     let plugins = rune::Tracked::untracked(&app.plugins);
     let mut handlers = Vec::new();
     for (_, p) in plugins.running() {
+        if !super::super::origin_matches_app(p.half.server.as_deref(), app) {
+            continue;
+        }
         let c = p.half.contribs.borrow();
         for h in &c.composer_key_handlers {
             if let Some(f) = h.f("onKey") {

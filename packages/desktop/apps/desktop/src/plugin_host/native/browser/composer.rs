@@ -487,6 +487,7 @@ impl binding::Service for ComposerServiceHost {
     fn undo_depth(&self, _ctx: &mut HostCtx<'_>) -> JsResult<i64> {
         cx::read(Dep::ComposerText);
         with_app("Composer.UndoDepth", |app| {
+            if !self.same_origin(app) { return Ok(0); }
             let depth = rune::Tracked::untracked(&app.composer).history_len().0;
             Ok(i64::try_from(depth).unwrap_or(i64::MAX))
         })
@@ -495,6 +496,7 @@ impl binding::Service for ComposerServiceHost {
     fn pills(&self, _ctx: &mut HostCtx<'_>) -> JsResult<Encoded<Vec<spec::ComposerPill>>> {
         cx::read(Dep::ComposerText);
         with_app("Composer.Pills", |app| {
+            if !self.same_origin(app) { return Ok(Vec::new().into()); }
             let text = &app.composer.text;
             let pills: Vec<spec::ComposerPill> = app
                 .composer
@@ -515,6 +517,7 @@ impl binding::Service for ComposerServiceHost {
         ops: Vec<spec::ComposerEditOp>,
         selection: Option<spec::ComposerKeySelection>,
     ) -> JsResult<bool> {
+        self.check_origin("Composer.ReplaceRanges")?;
         let active = with_app("Composer.ReplaceRanges", |app| Ok(composer_editable(app)))?;
         if !active {
             return Ok(false);
@@ -527,6 +530,7 @@ impl binding::Service for ComposerServiceHost {
 
     fn set_decorations(&self, _ctx: &mut HostCtx<'_>, decor: spec::ComposerDecorations) -> JsResult<()> {
         self.vmx.half.require(spec::Capability::ComposerKeys, "Composer.SetDecorations")?;
+        self.check_origin("Composer.SetDecorations")?;
         let owner = Owner { plugin: self.vmx.half.id.to_string(), vm: Some(self.vmx.vm.get()) };
         composer_later("Composer.SetDecorations", move |s, tx| {
             crate::plugin_host::services::composer::decor::set(s, &owner, &decor, tx);
