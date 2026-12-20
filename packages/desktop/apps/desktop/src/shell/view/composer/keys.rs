@@ -59,7 +59,11 @@ impl App {
             return true;
         }
         crate::tab_hints::key_down(self, ev, tx);
-        if crate::keys::field_overlay_key(self, ev, tx) {
+        if crate::keys::field_overlay_key(self, ev, tx)
+            || (!crate::key_sequence::is_pending(self)
+                && (crate::find::split::swallow_loading_key(self, ev, tx)
+                    || crate::line_comments::split::swallow_pending_key(self, ev, tx)))
+        {
             return true;
         }
         // A pending sequence owns its continuation. A fresh Return belongs to touch
