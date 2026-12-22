@@ -203,7 +203,7 @@ fn spec_fp<S: Serialize>(spec: &S) -> u64 {
 /// Compile-time fingerprint hook for contribution specs.
 ///
 /// Only the three kinds inspected by `contrib::sync` (`CodeBlockActionSpec`, `ThemeSpec`,
-/// `McpToolSpec`) serialize and hash their decoded spec; the remaining 17 return `0` without a
+/// `McpToolSpec`) serialize and hash their decoded spec. The other kinds return `0` without a
 /// `Serialize` bound so `app_bg.wasm` does not pull unused serializers.
 pub(crate) trait ContribSpecFp {
     fn fingerprint(&self) -> u64 {
@@ -240,6 +240,7 @@ no_fp!(
     spec::LinkHandlerSpec,
     spec::TitlebarItemSpec,
     spec::ComposerPillSpec,
+    spec::ComposerKeyHandlerSpec,
     spec::CodeBlockSpec,
     spec::SlotSpec,
     spec::FileViewerSpec,
