@@ -4,7 +4,7 @@
 //! `Request::Pending` reads once shared index resync completes, and reconciles alerts to at most
 //! one notification per newly actionable unread session and one audio clip per tick.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use opencode_kit::model::{OptTimestamp, Pending, Project, SessionInfo};
@@ -14,13 +14,12 @@ use opencode_runtime::machines::resync::{
     self as machine, Effect, LockMask, Obstruction, PowerKind, ResumeProbe,
 };
 use rune::{Tracked, Tx, WakeKey};
-use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::batch::{STREAM_BACKLOG, phase_stats, take_phase};
 use crate::{App, Route, windows};
 
 const MAX_BASELINE: usize = 256;
-const RESYNC_TIMEOUT_WAKE_KEY: WakeKey = WakeKey::new(0x7265_7379_6e63_746f);
+const RESYNC_TIMEOUT_WAKE_KEY: WakeKey = WakeKey::new(0x7265_7379_6e63_7430);
 
 type Event = machine::Event<GapBaseline, crate::sounds::ResyncSoundPriority>;
 pub(super) type ResidentMeta = (String, i64, OptTimestamp, OptTimestamp, Option<String>);
@@ -35,8 +34,8 @@ struct SessionSnap {
 
 #[derive(Default)]
 pub(super) struct GapBaseline {
-    sessions: FxHashMap<String, SessionSnap>,
-    request_ids: FxHashSet<String>,
+    sessions: HashMap<String, SessionSnap>,
+    request_ids: HashSet<String>,
     /// True when more than `MAX_BASELINE` pending requests existed at gap entry so omitted
     /// pre-existing requests never falsely alert as newly arrived.
     requests_truncated: bool,
@@ -429,7 +428,7 @@ fn reconcile_alerts(s: &mut App, server: &ServerKey, mut baseline: GapBaseline, 
                 })
                 .collect()
         };
-        let mut notified: FxHashSet<String> = FxHashSet::default();
+        let mut notified: HashSet<String> = HashSet::new();
         for p in &new_reqs {
             let target = s.root_of(p.session()).to_owned();
             if !notified.contains(&target) && crate::notifications::notify_resync_request(s, p) {
@@ -702,20 +701,18 @@ pub(super) fn apply_pending_kind(
     };
     let item_ids: Option<HashSet<&str>> = (items.len() > 16).then(|| items.iter().map(Pending::id).collect());
     let in_items = |id: &str| item_ids.as_ref().map_or_else(|| items.iter().any(|i| i.id() == id), |set| set.contains(id));
-    let mut to_drop: Vec<String> = s
-        .requests
-        .iter()
-        .filter(|(sid, id)| {
+    let mut to_drop: Vec<String> = {
+        let (pending, mut by_id, mut hits) = (s.pending.as_slice(), None, 0usize);
+        s.requests.iter().filter(|(sid, id)| {
             sid == session
                 && !in_items(id)
                 && !s.request_reads.arrived_after(id, epoch)
-                && match s.pending.iter().find(|p| p.id() == id) {
-                    Some(p) => matches_kind(p) && matches_dir(p),
-                    None => session != "global" && (!id.starts_with("per")) == is_form,
-                }
-        })
-        .map(|(_, id)| id.clone())
-        .collect();
+                && crate::session::meta::status::lookup_pending_indexed(
+                    pending, id, &mut hits, &mut by_id, |p| matches_kind(p) && matches_dir(p),
+                )
+                .unwrap_or_else(|| session != "global" && (!id.starts_with("per")) == is_form)
+        }).map(|(_, id)| id.clone()).collect()
+    };
     let mut changed = false;
     let mut dropped: Vec<String> = s
         .pending
@@ -769,7 +766,18 @@ pub(super) fn apply_pending_kind(
         s.remove_permission_sent(id);
         crate::notifications::answered(s, id);
     }
+    let mut seen: Option<HashSet<String>> = (items.len() > 2 && s.pending.len() + items.len() > 16)
+        .then(|| s.pending.iter().map(|p| p.id().to_owned()).collect());
     for p in items {
+        if let Some(set) = seen.as_mut() {
+            if set.contains(p.id()) {
+                if !s.kernel.slots.get(&crate::permission::PERMISSION_SENT).for_server(s.checkout.active_untracked()).replied(p.id()) {
+                    changed |= s.requests.insert((p.session().to_owned(), p.id().to_owned()));
+                }
+                continue;
+            }
+            set.insert(p.id().to_owned());
+        }
         changed |= s.add_pending(p);
     }
     changed

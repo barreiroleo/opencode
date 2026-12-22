@@ -50,6 +50,27 @@ pub mod audio_play_options {
     }
 }
 
+/// Static property keys for `AudioPosition` (zero dynamic key interning).
+pub mod audio_position {
+    use rune_psychoscript::bridge::Key;
+    pub const KEY_TIME: Key = Key::new("time");
+    pub const KEY_DURATION: Key = Key::new("duration");
+    pub const KEY_RATE: Key = Key::new("rate");
+}
+
+impl EncodeVal for spec::AudioPosition {
+    fn encode_val(self, ctx: &mut HostCtx<'_>) -> Val {
+        let v_time = self.time.encode_val(ctx);
+        let v_duration = self.duration.encode_val(ctx);
+        let v_rate = self.rate.encode_val(ctx);
+        record(ctx, 3, |out| {
+            out.key_val(audio_position::KEY_TIME, v_time);
+            out.key_val(audio_position::KEY_DURATION, v_duration);
+            out.key_val(audio_position::KEY_RATE, v_rate);
+        })
+    }
+}
+
 /// Static property keys for `AudioSpeakOptions` (zero dynamic key interning).
 pub mod audio_speak_options {
     use opencode_plugin_spec as spec;
@@ -399,36 +420,6 @@ impl EncodeVal for spec::DisplayInfo {
             out.key_val(display_info::KEY_WORK_HEIGHT, v_work_height);
             out.key_val(display_info::KEY_SCALE, v_scale);
             out.key_val(display_info::KEY_PRIMARY, v_primary);
-        })
-    }
-}
-
-/// Static property keys for `DraftComment` (zero dynamic key interning).
-pub mod draft_comment {
-    use rune_psychoscript::bridge::Key;
-    pub const KEY_ID: Key = Key::new("id");
-    pub const KEY_FILE: Key = Key::new("file");
-    pub const KEY_START_LINE: Key = Key::new("startLine");
-    pub const KEY_STOP_LINE: Key = Key::new("stopLine");
-    pub const KEY_COMMENT: Key = Key::new("comment");
-    pub const KEY_SIDE: Key = Key::new("side");
-}
-
-impl EncodeVal for spec::DraftComment {
-    fn encode_val(self, ctx: &mut HostCtx<'_>) -> Val {
-        let v_id = self.id.encode_val(ctx);
-        let v_file = self.file.encode_val(ctx);
-        let v_start_line = self.start_line.encode_val(ctx);
-        let v_stop_line = self.stop_line.encode_val(ctx);
-        let v_comment = self.comment.encode_val(ctx);
-        let v_side = self.side.map(|v| v.encode_val(ctx));
-        record(ctx, 6, |out| {
-            out.key_val(draft_comment::KEY_ID, v_id);
-            out.key_val(draft_comment::KEY_FILE, v_file);
-            out.key_val(draft_comment::KEY_START_LINE, v_start_line);
-            out.key_val(draft_comment::KEY_STOP_LINE, v_stop_line);
-            out.key_val(draft_comment::KEY_COMMENT, v_comment);
-            if let Some(v) = v_side { out.key_val(draft_comment::KEY_SIDE, v); }
         })
     }
 }

@@ -12,6 +12,7 @@ mod gutter;
 
 use build::{CodeBuildOps, CodeRowOps, CodeTrace, CodeViewMeta};
 use gutter::StackKey;
+pub(crate) use gutter::line_may_break_vertically;
 use super::pose::PoseRoute;
 use super::state::{CodeDocState, Content, FileMatch};
 use crate::notes::LineNotes;
@@ -21,7 +22,7 @@ use crate::{CodeLook, LINE_H, TraceHooks, expand_tabs};
 /// single-line files never allocate ~80 MB in the text shaper. Oversized lines window around the
 /// active Find match when present; full raw lines stay untouched in `SourceLines` for gutter line
 /// selection copy, whole-line text `selection_copy`, and Find.
-const MAX_SHAPED_LINE_BYTES: usize = 4096;
+pub(crate) const MAX_SHAPED_LINE_BYTES: usize = 4096;
 /// Line-count ceiling for exact bounded-window `content_width` measurement when a file contains
 /// lines exceeding `MAX_SHAPED_LINE_BYTES`.
 const EXACT_WIDTH_SCAN_MAX_LINES: usize = 512;
@@ -30,8 +31,8 @@ type Get<S> = Rc<dyn Fn(&S) -> &CodeDocState>;
 type GetMut<S> = Rc<dyn Fn(&mut S) -> &mut CodeDocState>;
 
 pub struct CodeViewer<S> {
-    key: String,
-    get: Get<S>,
+    pub(super) key: String,
+    pub(super) get: Get<S>,
     get_mut: GetMut<S>,
     notes: Option<Rc<dyn LineNotes<S>>>,
     trace: Option<TraceHooks>,
@@ -70,18 +71,24 @@ impl<S: 'static> CodeViewer<S> {
         self
     }
 
-    /// Marks this viewer as the narrow Files source route of the `PoseOnly` scroll pilot, with
-    /// the host's layer for it while the host certifies this file as the window's one owner.
-    /// The layer attaches only while the document is eligible
-    /// (`CodeDocState::pose_scroll_eligible`) and its line comments are quiet
-    /// (`LineNotes::pose_quiet`); otherwise the view draws as before.
-    pub fn pose_scroll(mut self, layer: Option<rune::present::RetainedLayerId>) -> Self {
-        self.pose = PoseRoute::Pilot(layer);
+    /// Marks this viewer as the narrow Files source route of the `PoseOnly` scroll pilot so it
+    /// keeps the stationary root and stage wrapper.
+    pub fn pose_scroll(mut self) -> Self {
+        self.pose = PoseRoute::Pilot;
         self
     }
 
     #[inline]
     pub fn build(self, s: &S, p: &Pal) -> El {
+        #[cfg(target_arch = "wasm32")]
+        {
+            return super::split_bridge::build_viewer(self, s, p);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        self.build_impl(s, p)
+    }
+
+    pub(super) fn build_impl(self, s: &S, p: &Pal) -> El {
         let st = (self.get)(s);
         let hooks = CodeBuildHooks {
             s,
@@ -262,26 +269,38 @@ fn shaped_line_window(raw: &str, line_matches: (&[FileMatch], Option<usize>)) ->
     (start, end)
 }
 
+#[inline(never)]
+fn scan_max_cols(st: &CodeDocState) -> u32 {
+    let mut max_cols = 0u32;
+    for i in 0..st.line_count() {
+        let n = (i + 1) as u32;
+        let raw = st.line(n).unwrap_or("");
+        if raw.len() <= MAX_SHAPED_LINE_BYTES {
+            if raw.len().saturating_mul(crate::TAB as usize) > max_cols as usize {
+                max_cols = max_cols.max(crate::visual_columns(raw));
+            }
+        } else {
+            let (s, e) = shaped_line_window(raw, st.line_matches(n));
+            let ellipses = u32::from(s > 0) + u32::from(e < raw.len());
+            max_cols = max_cols.max(crate::visual_columns(&raw[s..e]).saturating_add(ellipses));
+        }
+    }
+    max_cols
+}
+
 fn content_width(look: &CodeLook, st: &CodeDocState) -> f32 {
     let raw_cols = st.columns();
     let cols = if raw_cols <= MAX_SHAPED_LINE_BYTES as u32 {
         raw_cols
     } else if st.line_count() <= EXACT_WIDTH_SCAN_MAX_LINES {
-        let mut max_cols = 0u32;
-        for i in 0..st.line_count() {
-            let n = (i + 1) as u32;
-            let raw = st.line(n).unwrap_or("");
-            if raw.len() <= MAX_SHAPED_LINE_BYTES {
-                if raw.len().saturating_mul(crate::TAB as usize) > max_cols as usize {
-                    max_cols = max_cols.max(crate::visual_columns(raw));
-                }
-            } else {
-                let (s, e) = shaped_line_window(raw, st.line_matches(n));
-                let ellipses = u32::from(s > 0) + u32::from(e < raw.len());
-                max_cols = max_cols.max(crate::visual_columns(&raw[s..e]).saturating_add(ellipses));
+        match st.max_cols_cache.get() {
+            Some((cid, epoch, cached)) if cid == st.content_id && epoch == st.pose_epoch => cached,
+            _ => {
+                let max_cols = scan_max_cols(st);
+                st.max_cols_cache.set(Some((st.content_id, st.pose_epoch, max_cols)));
+                max_cols
             }
         }
-        max_cols
     } else {
         MAX_SHAPED_LINE_BYTES as u32 + 2
     };

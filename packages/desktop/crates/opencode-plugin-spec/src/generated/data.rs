@@ -1101,6 +1101,8 @@ pub struct VideoState {
     pub r#loop: bool,
     /// Current audio gain in `[0, 1]`.
     pub volume: f64,
+    /// Playback speed multiplier, including while paused.
+    pub rate: f64,
     /// Current playback position in seconds.
     pub time: f64,
     /// Total duration in seconds, or 0 until known.
@@ -1112,7 +1114,20 @@ pub struct VideoState {
     /// Failure message when `status` is `failed`.
     pub error: Option<String>,
 }
-impl_record!(VideoState, ["status", "playing", "muted", "loop", "volume", "time", "duration", "width", "height", "error"], [], []);
+impl_record!(VideoState, ["status", "playing", "muted", "loop", "volume", "rate", "time", "duration", "width", "height", "error"], [], []);
+
+/// A snapshot of the current clip from `Audio.Position`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioPosition {
+    /// Playback position in seconds.
+    pub time: f64,
+    /// Clip length in seconds, or 0 until known.
+    pub duration: f64,
+    /// Playback speed multiplier, including while paused.
+    pub rate: f64,
+}
+impl_record!(AudioPosition, ["time", "duration", "rate"], [], []);
 
 /// Options for `Audio.SpeakAsync`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -1146,16 +1161,3 @@ pub struct AudioVoice {
     pub locale: String,
 }
 impl_record!(AudioVoice, ["id", "name", "locale"], [], []);
-
-/// An audio capture device returned by `Audio.ListInputDevicesAsync`.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AudioInputDevice {
-    /// Device identifier accepted by `Audio.StartCaptureAsync`.
-    pub id: String,
-    /// Human-readable microphone name.
-    pub name: String,
-    /// Whether this is the system default input device.
-    pub is_default: bool,
-}
-impl_record!(AudioInputDevice, ["id", "name", "isDefault"], [], []);

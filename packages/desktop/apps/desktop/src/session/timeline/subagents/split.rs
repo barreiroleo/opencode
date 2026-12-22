@@ -11,21 +11,21 @@
 // `#[unsafe(link_section)]` / `extern "C"` under `all(target_arch = "wasm32", rune_wasm_split)`.
 #![deny(unsafe_code)]
 
+mod core_ops;
+#[cfg(target_arch = "wasm32")]
+mod panel_split;
 #[cfg(all(target_arch = "wasm32", rune_wasm_split))]
 mod sync;
 
 #[cfg(not(all(target_arch = "wasm32", rune_wasm_split)))]
 use std::sync::OnceLock;
 
-use opencode_feature_subagents::shells::PollChange;
-use opencode_feature_subagents::{Running, jobs, marks, reply, shells};
 use opencode_kernel::Slot;
-use opencode_kit::model::Message;
 use rune::split::{SplitSlot, slot};
 use rune::{Cx, El, Transition, Tx, Waker, el};
-use serde_json::Value;
-use session_view::activity::events::SubagentTarget;
-use session_view::palette::Pal;
+
+pub(super) use self::core_ops::SubagentsModule;
+use self::core_ops::build_module;
 
 #[cfg(not(all(target_arch = "wasm32", rune_wasm_split)))]
 use super::SHELLS;
@@ -34,34 +34,6 @@ use crate::{App, Route};
 
 /// Per-window split slot and deferred hydration/open state (`0` new `App` fields).
 pub(super) static SUBAGENTS_SPLIT: Slot<SubagentsSplit> = Slot::new_untracked_mut();
-
-/// `Copy` vtable of plain function pointers returned across `#[rune::split("subagents")]`.
-#[derive(Clone, Copy)]
-pub(super) struct SubagentsModule {
-    pub(super) running_subagents: fn(&App, &str) -> Vec<Running>,
-    pub(super) resolve_target: for<'a> fn(&'a App, &str, SubagentTarget<'a>) -> Option<&'a str>,
-    #[cfg(all(target_arch = "wasm32", rune_wasm_split))]
-    toggle_activity: fn(&mut App, &mut Tx),
-    pub(super) has_capsule: fn(&App, &str) -> bool,
-    pub(super) counts: fn(&App, &str) -> (usize, usize, usize),
-    pub(super) capsule: fn(&App, &Pal, &str) -> Option<El>,
-    panel: fn(&App, &Pal, &str) -> Option<El>,
-    pub(super) shells_set_open: fn(&mut App, bool),
-    pub(super) shells_list: fn(&mut App, &str),
-    pub(super) shells_forget_lists: fn(&mut App),
-    pub(super) shells_event: fn(&mut App, &str, &Value) -> bool,
-    pub(super) shells_poll: fn(&mut App, &mut Tx) -> PollChange,
-    pub(super) shells_sync_capsule: fn(&App, Option<&str>) -> bool,
-    pub(super) jobs_list_all: fn(&mut App),
-    pub(super) jobs_list: fn(&mut App, &str),
-    pub(super) jobs_reset: fn(&mut App),
-    pub(super) jobs_event: fn(&mut App, &str, &Value) -> bool,
-    pub(super) marks_event: fn(&mut App, &str, &Value, &str, &[String]) -> bool,
-    pub(super) marks_reset: fn(&mut App),
-    pub(super) marks_note_messages: fn(&mut App, &str, &[Message]) -> bool,
-    pub(super) marks_note_transcript: fn(&mut App, &str) -> bool,
-    pub(super) reply_status_line: fn(&App, &Pal, &str) -> Option<El>,
-}
 
 /// Per-window loader slot and lazy state stored in [`SUBAGENTS_SPLIT`].
 pub(super) struct SubagentsSplit {
@@ -94,38 +66,6 @@ mod loader {
     pub(super) async fn load_subagents_module() -> SubagentsModule { build_module() }
 }
 
-fn resolve_target_impl<'a>(s: &'a App, parent: &str, target: SubagentTarget<'a>) -> Option<&'a str> {
-    opencode_feature_subagents::resolve_target(s, parent, target)
-}
-
-fn build_module() -> SubagentsModule {
-    SubagentsModule {
-        running_subagents: |s, id| opencode_feature_subagents::running_subagents(s, id),
-        resolve_target: resolve_target_impl,
-        #[cfg(all(target_arch = "wasm32", rune_wasm_split))]
-        toggle_activity: |s, tx| opencode_feature_subagents::toggle_activity(s, tx),
-        has_capsule: |s, id| opencode_feature_subagents::has_capsule(s, id),
-        counts: |s, id| opencode_feature_subagents::counts(s, id),
-        capsule: opencode_feature_subagents::capsule::<App>,
-        panel: opencode_feature_subagents::panel::<App>,
-        shells_set_open: |s, open| shells::set_open(s, open),
-        shells_list: |s, dir| shells::list(s, dir),
-        shells_forget_lists: |s| shells::forget_lists(s),
-        shells_event: |s, ty, data| shells::event(s, ty, data),
-        shells_poll: |s, tx| shells::poll(s, tx),
-        shells_sync_capsule: |s, active| shells::sync_capsule(s, active),
-        jobs_list_all: |s| jobs::list_all(s),
-        jobs_list: |s, sid| jobs::list(s, sid),
-        jobs_reset: |s| jobs::reset(s),
-        jobs_event: |s, ty, data| jobs::event(s, ty, data),
-        marks_event: |s, ty, data, sid, deleted| marks::event(s, ty, data, sid, deleted),
-        marks_reset: |s| marks::reset(s),
-        marks_note_messages: |s, id, messages| marks::note_messages(s, id, messages),
-        marks_note_transcript: |s, id| marks::note_transcript(s, id),
-        reply_status_line: reply::status_line::<App>,
-    }
-}
-
 #[cfg(not(all(target_arch = "wasm32", rune_wasm_split)))]
 #[inline]
 pub(super) fn eager_module() -> SubagentsModule {
@@ -148,9 +88,11 @@ pub(super) fn ready_module(_s: &App) -> Option<SubagentsModule> { Some(eager_mod
 /// chunk completion and deadlines run even when `subagents.shells` is gated by `SKIP_TIMELINE_QUIET`).
 pub(super) fn setup_waker(s: &mut App, w: Waker) {
     #[cfg(all(target_arch = "wasm32", rune_wasm_split))]
-    { rune::split::set_stale_build_waker(w); lazy::setup_waker(s); }
+    { rune::split::set_stale_build_waker(w.clone()); panel_split::setup_waker(s, w); lazy::setup_waker(s); }
     #[cfg(not(all(target_arch = "wasm32", rune_wasm_split)))]
     {
+        #[cfg(target_arch = "wasm32")]
+        panel_split::install_eager();
         rune::split::set_stale_build_waker(w.clone());
         let st = s.kernel.slots.get_or_default_mut_untracked(&SUBAGENTS_SPLIT);
         st.slot.set_waker(w);
@@ -187,21 +129,38 @@ pub(super) fn render_overlay(s: &App, cx: &Cx<App>) -> Vec<El> {
     #[cfg(not(all(target_arch = "wasm32", rune_wasm_split)))]
     { render_ready_overlay(s, cx, eager_module()) }
     #[cfg(all(target_arch = "wasm32", rune_wasm_split))]
-    if let Some(m) = lazy::ready_tracked(s) { render_ready_overlay(s, cx, m) } else { lazy::render_pending_overlay(s, cx) }
+    if let Some(m) = lazy::ready_tracked(s) {
+        if lazy::has_panel_stale_modal(s) { lazy::render_pending_overlay(s, cx) }
+        else if panel_split::is_ready() || lazy::is_detail_open(s) { render_ready_overlay(s, cx, m) }
+        else { panel_split::render_pending_overlay(s, cx) }
+    } else { lazy::render_pending_overlay(s, cx) }
 }
 
 pub(super) fn dismiss(s: &mut App, restore_focus: bool, tx: &mut Tx) {
     #[cfg(not(all(target_arch = "wasm32", rune_wasm_split)))]
     { let _ = (restore_focus, tx); (eager_module().shells_set_open)(s, false); }
     #[cfg(all(target_arch = "wasm32", rune_wasm_split))]
-    if let Some(m) = ready_module(s) { let _ = (restore_focus, tx); (m.shells_set_open)(s, false); }
+    if lazy::has_panel_stale_modal(s) { lazy::cancel_pending(s, restore_focus, Some(tx)); }
+    else if let Some(m) = ready_module(s) { panel_split::dismiss_open(s, m.shells_set_open, restore_focus, tx); }
     else { lazy::cancel_pending(s, restore_focus, Some(tx)); }
 }
 
 #[cfg(all(target_arch = "wasm32", rune_wasm_split))]
+pub(super) fn on_activity_open_changed(s: &mut App, open: bool) {
+    if open && let Some(ctx) = lazy::take_panel_stale_modal(s) { panel_split::note_origin(*ctx); s.kernel.slots.touch(&SUBAGENTS_SPLIT); }
+    panel_split::on_activity_open_changed(s, open);
+}
+
+#[cfg(all(target_arch = "wasm32", rune_wasm_split))]
+pub(super) fn dismiss_for_shells(s: &mut App, restore: bool, tx: Option<&mut Tx>) -> bool { panel_split::dismiss_for_shells(s, restore, tx) }
+
+#[cfg(all(target_arch = "wasm32", rune_wasm_split))]
+pub(super) fn on_close(s: &mut App) { panel_split::on_close(s); }
+
+#[cfg(all(target_arch = "wasm32", rune_wasm_split))]
 pub(super) mod lazy {
     use std::cell::Cell;
-    use std::sync::{Arc, Mutex, atomic::{AtomicBool, AtomicU64, Ordering}};
+    use std::sync::Arc;
 
     use opencode_feature_subagents::activity::{self, MediaCount};
     use opencode_i18n::t;
@@ -217,16 +176,16 @@ pub(super) mod lazy {
     use session_view::style::{UI, activity_ring_sized, activity_ring_static};
 
     use super::sync::{
-        self, PendingSync, ServerSync, apply_mark, apply_sync, prepare_mark_event,
-        prepare_note_messages, prepare_note_transcript, prepare_reset_marks, prepare_sync,
+        self, PendingSync, ProbeReply, ProbeRequest, ServerSync, SyncOutcome, apply_mark,
+        apply_probe, apply_sync, matches_probe, prepare_mark_event, prepare_note_messages,
+        prepare_note_transcript, prepare_reset_marks, prepare_sync, spawn_probe,
     };
     use super::{SUBAGENTS_SPLIT, SubagentsModule, SubagentsSplit, dismiss, dismiss_scrim, ready_module};
-    use crate::jobs::Apply;
     use crate::palette::kit;
     use crate::pill_menu::PillMenu;
     use crate::surfaces::split::{
-        ActionOrigin, LoadPhase, reload_browser_page, skeleton_bar, slot_failed_stale,
-        toast_load_failure, wake_app,
+        ActionOrigin, LoadPhase, WakeGate, arm_deadline, build_poll_waker, reload_browser_page,
+        skeleton_bar, slot_failed_stale, toast_load_failure, wake_app,
     };
     use crate::{App, Route, Source, widgets};
 
@@ -241,33 +200,22 @@ pub(super) mod lazy {
         ListAllJobs, ListJob(&'a str), ListShell(&'a str), ShellEvent(&'a str, &'a Value), JobEvent(&'a str, &'a Value), ForgetShells, ResetJobs,
     }
 
-    #[derive(Default)]
-    struct WakeGate { next_gen: AtomicU64, armed_gen: AtomicU64, bits: AtomicU64, failed: AtomicBool }
-
-    impl WakeGate {
-        fn arm(&self, bits: u64, now_past_due: bool) -> Option<u64> {
-            let same = self.bits.load(Ordering::Acquire) == bits;
-            if self.armed_gen.load(Ordering::Acquire) != 0 && same { return None; }
-            if self.failed.load(Ordering::Acquire) && same && !now_past_due { return None; }
-            let mut id = self.next_gen.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
-            if id == 0 { id = self.next_gen.fetch_add(1, Ordering::Relaxed).wrapping_add(1); }
-            self.bits.store(bits, Ordering::Release);
-            self.failed.store(false, Ordering::Release);
-            self.armed_gen.store(id, Ordering::Release);
-            Some(id)
-        }
-        fn mark_failed(&self, id: u64) { if self.take_fired(id) { self.failed.store(true, Ordering::Release); } }
-        fn disarm(&self) { self.armed_gen.store(0, Ordering::Release); self.failed.store(false, Ordering::Release); }
-        fn take_fired(&self, id: u64) -> bool { self.armed_gen.compare_exchange(id, 0, Ordering::AcqRel, Ordering::Acquire).is_ok() }
-    }
-
-    struct ModalOrigin {
-        origin: ActionOrigin, route: Route, nav_index: usize, settings_open: bool,
+    pub(super) struct ModalOrigin {
+        pub(super) origin: ActionOrigin, route: Route, nav_index: usize, settings_open: bool,
         restore_composer: bool, restore_focus: Option<String>,
     }
 
     impl ModalOrigin {
-        fn origin_valid(&self, s: &App, tracked: bool) -> bool {
+        pub(super) fn capture(s: &mut App, focus: Option<String>, prev: Option<Self>) -> Self {
+            let return_focus = focus.filter(|k| !matches!(k.as_str(), "subagents-split-retry" | "subagents-split-reload" | "subagents-split-close"));
+            let composer_focused = Tracked::untracked(&s.composer).focused;
+            s.sync_history();
+            let origin = { let _paused = rune::tracked::Paused::new(); ActionOrigin::capture(s) };
+            let (route, nav_index) = (Tracked::untracked(&s.route).clone(), Tracked::untracked(&s.nav).index());
+            let settings_open = s.kernel.slots.try_untracked(&crate::settings::SETTINGS_SCREEN).is_some_and(|st| st.is_open());
+            Self { origin, route, nav_index, settings_open, restore_composer: composer_focused || prev.as_ref().is_some_and(|c| c.restore_composer), restore_focus: prev.and_then(|c| c.restore_focus).or(return_focus) }
+        }
+        pub(super) fn origin_valid(&self, s: &App, tracked: bool) -> bool {
             let bg_enabled = if tracked { s.settings.background_activity != crate::settings::BackgroundActivity::Off }
                 else { Tracked::untracked(&s.settings).background_activity != crate::settings::BackgroundActivity::Off };
             let same_route = if tracked { *s.route == self.route } else { *Tracked::untracked(&s.route) == self.route };
@@ -284,6 +232,12 @@ pub(super) mod lazy {
             matches!(&*s.source, Source::Live { .. }) == self.origin.server.is_some()
                 && self.origin.server.as_ref().is_none_or(|k| crate::servers::runtime::same_peer_key(k, crate::servers::runtime::active(s)))
         }
+        pub(super) fn has_restore_target(&self) -> bool { self.restore_composer || self.restore_focus.is_some() }
+        pub(super) fn restore(self, s: &mut App, tx: Option<&mut Tx>) {
+            if !self.origin_valid(s, false) { return; }
+            if self.restore_composer && s.has_composer() && !crate::location_missing::replaces_composer(s) && s.fixture_run.stage.is_none() { s.composer.focused = true; }
+            else if let Some(key) = self.restore_focus && let Some(tx) = tx { tx.return_focus(key, tx.focus_visible()); }
+        }
     }
 
     struct PendingOpen { ctx: Box<ModalOrigin> }
@@ -292,18 +246,19 @@ pub(super) mod lazy {
     #[derive(Default)]
     pub(super) struct State {
         schedule_poll: Option<Waker>, wake_gate: Arc<WakeGate>, pending_open: Option<PendingOpen>,
-        stale_modal: Option<StaleModal>, pending_sync: PendingSync, explicit_request: bool,
+        stale_modal: Option<StaleModal>, panel_stale_modal: Option<StaleModal>, pending_sync: PendingSync, explicit_request: bool,
         failure_toast_shown: bool, queued_bg_load: Cell<bool>, activity_seq: u64,
         last_retried_activity_seq: u64, last_failed_retry_clock: Option<f64>, last_child_retry_id: Option<String>,
     }
 
     impl State {
         fn active_modal(&self) -> Option<&ModalOrigin> {
-            self.pending_open.as_ref().map(|p| &*p.ctx).or_else(|| self.stale_modal.as_ref().map(|m| &*m.ctx))
+            self.pending_open.as_ref().map(|p| &*p.ctx).or_else(|| self.stale_modal.as_ref().map(|m| &*m.ctx)).or_else(|| self.panel_stale_modal.as_ref().map(|m| &*m.ctx))
         }
-        fn has_active_modal(&self) -> bool { self.pending_open.is_some() || self.stale_modal.is_some() }
+        fn has_active_modal(&self) -> bool { self.pending_open.is_some() || self.stale_modal.is_some() || self.panel_stale_modal.is_some() }
         fn take_modal(&mut self) -> Option<Box<ModalOrigin>> {
-            self.pending_open.take().map(|p| p.ctx).or_else(|| self.stale_modal.take().map(|m| m.ctx))
+            let (a, b, c) = (self.pending_open.take(), self.stale_modal.take(), self.panel_stale_modal.take());
+            a.map(|p| p.ctx).or_else(|| b.map(|m| m.ctx)).or_else(|| c.map(|m| m.ctx))
         }
     }
 
@@ -345,19 +300,29 @@ pub(super) mod lazy {
 
     pub(super) fn is_open(s: &App) -> bool {
         let st = s.kernel.slots.get(&SUBAGENTS_SPLIT);
-        if st.phase == LoadPhase::Initialized { s.kernel.slots.get(&super::super::SHELLS).activity.is_open() }
-        else { st.lazy.active_modal().is_some_and(|ctx| ctx.origin_valid(s, true)) }
+        if st.phase == LoadPhase::Initialized {
+            if st.lazy.panel_stale_modal.as_ref().is_some_and(|m| m.ctx.origin_valid(s, true)) { return true; }
+            if !super::panel_split::is_ready() && !is_detail_open(s) && super::panel_split::is_origin_invalid(s, true) { return false; }
+            s.kernel.slots.get(&super::super::SHELLS).activity.is_open()
+        } else { st.lazy.active_modal().is_some_and(|ctx| ctx.origin_valid(s, true)) }
     }
+    pub(super) fn is_detail_open(s: &App) -> bool { s.kernel.slots.get(&super::super::SHELLS).activity.is_detail() }
+    pub(super) fn has_pending_open(s: &App) -> bool { s.kernel.slots.try_untracked(&SUBAGENTS_SPLIT).and_then(|st| st.lazy.pending_open.as_ref()).is_some_and(|p| p.ctx.origin_valid(s, false)) }
+    pub(super) fn has_panel_stale_modal(s: &App) -> bool { s.kernel.slots.try_untracked(&SUBAGENTS_SPLIT).is_some_and(|st| st.lazy.panel_stale_modal.is_some()) }
+    pub(in super::super) fn has_panel_stale_modal_for(s: &App, id: &str) -> bool {
+        s.kernel.slots.try_untracked(&SUBAGENTS_SPLIT).and_then(|st| st.lazy.panel_stale_modal.as_ref())
+            .is_some_and(|m| m.ctx.origin.session.as_deref() == Some(id) && m.ctx.origin_valid(s, false))
+    }
+    pub(in super::super) fn panel_stale_anchor_capsule(s: &App, p: &Pal, id: &str) -> Option<El> {
+        if !has_panel_stale_modal_for(s, id) { return None; }
+        Some(super::super::chip(s, p, &format!("activity-chip-{id}"), "Background activity".to_owned(), true)
+            .pl(8.0).gap(6.0).child(activity_ring_static(p, 16.0)).child(text("Background activity").font(UI).color(p.text))
+            .on_press(|app: &mut App, tx: &mut Tx| { tx.instant(); dismiss(app, true, tx); }))
+    }
+    pub(super) fn take_panel_stale_modal(s: &mut App) -> Option<Box<ModalOrigin>> { s.kernel.slots.try_get_mut_untracked(&SUBAGENTS_SPLIT).and_then(|st| st.lazy.panel_stale_modal.take()).map(|m| m.ctx) }
 
     pub(super) fn setup_waker(s: &mut App) {
-        let queued = Arc::new(AtomicBool::new(false));
-        let deliver = Mutex::new(s.deliverer());
-        let schedule: Waker = Arc::new(move || {
-            if queued.swap(true, Ordering::AcqRel) { return; }
-            let clear = Arc::clone(&queued);
-            let job: Apply = Box::new(move |app: &mut App, tx: &mut Tx| { clear.store(false, Ordering::Release); let _polled = poll(app, tx); });
-            match deliver.lock() { Ok(send) => send(job), Err(poisoned) => (poisoned.into_inner())(job) }
-        });
+        let schedule = build_poll_waker(s, poll);
         let st = s.kernel.slots.get_or_default_mut_untracked(&SUBAGENTS_SPLIT);
         st.lazy.schedule_poll = Some(Arc::clone(&schedule));
         st.slot.set_waker(schedule);
@@ -371,19 +336,9 @@ pub(super) mod lazy {
     fn sync_wake_timer(s: &App, now: f64) {
         let Some(st) = s.kernel.slots.try_untracked(&SUBAGENTS_SPLIT) else { return };
         let Some(due) = st.slot.next_wake_at().filter(|d| d.is_finite()) else { st.lazy.wake_gate.disarm(); return };
-        let (Some(window), Some(schedule)) = (web_sys::window(), st.lazy.schedule_poll.clone()) else { return };
-        let Some(id) = st.lazy.wake_gate.arm(due.to_bits(), now >= due) else { return };
-        let gate = Arc::clone(&st.lazy.wake_gate);
-        let delay_ms = ((due - now).max(0.0) * 1000.0).ceil().clamp(1.0, 300_000.0);
-        let mut scheduled = false;
-        let promise = js_sys::Promise::new(&mut |resolve, _| {
-            if let Ok(val) = js_sys::Reflect::get(&window, &wasm_bindgen::JsValue::from_str("setTimeout"))
-                && let Ok(func) = wasm_bindgen::JsCast::dyn_into::<js_sys::Function>(val)
-                && func.call2(&window, &resolve, &wasm_bindgen::JsValue::from_f64(delay_ms)).is_ok() { scheduled = true; return; }
-            drop(resolve.call0(&wasm_bindgen::JsValue::UNDEFINED));
-        });
-        if !scheduled { gate.mark_failed(id); return; }
-        wasm_bindgen_futures::spawn_local(async move { drop(wasm_bindgen_futures::JsFuture::from(promise).await); if gate.take_fired(id) { schedule(); } });
+        if let Some(schedule) = st.lazy.schedule_poll.as_ref() {
+            arm_deadline(&st.lazy.wake_gate, schedule, Some(due), now);
+        }
     }
 
     fn request_load(s: &mut App, allow_retry: bool, explicit: bool, mut tx: Option<&mut Tx>) {
@@ -452,16 +407,37 @@ pub(super) mod lazy {
         }
     }
 
+    fn sync_action(st: &mut SubagentsSplit, out: &SyncOutcome, now: f64) -> Option<bool> {
+        if out.distinct_activity { st.lazy.activity_seq = st.lazy.activity_seq.wrapping_add(1); }
+        if out.wants_load && st.phase == LoadPhase::Idle && st.slot.is_idle() { Some(false) }
+        else if out.distinct_activity && consume_background_retry(st, now) { Some(true) }
+        else { None }
+    }
+
     pub(in super::super) fn sync(s: &mut App, op: SyncOp<'_>) {
         let Some(input) = prepare_sync(s, &op) else { return };
         let now = *s.clock;
-        let (pill_changed, action) = {
+        let (pill_changed, action, probe) = {
             let st = s.kernel.slots.get_or_default_mut_untracked(&SUBAGENTS_SPLIT);
             let stale = is_slot_stale(st);
-            let out = apply_sync(&mut st.lazy.pending_sync, stale, input, op);
-            if out.distinct_activity { st.lazy.activity_seq = st.lazy.activity_seq.wrapping_add(1); }
-            let action = if out.wants_load && st.phase == LoadPhase::Idle && st.slot.is_idle() { Some(false) }
-                else if out.distinct_activity && consume_background_retry(st, now) { Some(true) } else { None };
+            let defer_lists = !stale && st.phase == LoadPhase::Idle && st.slot.is_idle() && st.slot.value().is_none();
+            let out = apply_sync(&mut st.lazy.pending_sync, stale, defer_lists, input, op);
+            let action = sync_action(st, &out, now);
+            (out.pill_changed, action, out.probe)
+        };
+        if pill_changed { touch_shells(s); }
+        if let Some(req) = probe { spawn_probe(s, req); }
+        if let Some(allow_retry) = action { request_load(s, allow_retry, false, None); }
+    }
+
+    pub(super) fn finish_probe(s: &mut App, req: ProbeRequest, reply: ProbeReply) {
+        if ready_module(s).is_some() || !matches_probe(s, &req) { return; }
+        let now = *s.clock;
+        let (pill_changed, action) = {
+            let Some(st) = s.kernel.slots.try_get_mut_untracked(&SUBAGENTS_SPLIT) else { return };
+            let stale = is_slot_stale(st);
+            let out = apply_probe(&mut st.lazy.pending_sync, stale, req, reply);
+            let action = sync_action(st, &out, now);
             (out.pill_changed, action)
         };
         if pill_changed { touch_shells(s); }
@@ -493,7 +469,8 @@ pub(super) mod lazy {
             } else { false };
             (closed_modal, dropped_active)
         };
-        if closed_modal { s.kernel.slots.touch(&SUBAGENTS_SPLIT); crate::pill_menu::close(s, PillMenu::Activity); }
+        if closed_modal { s.kernel.slots.touch(&SUBAGENTS_SPLIT); crate::pill_menu::close(s, PillMenu::Activity); super::panel_split::cancel_pending(s, false, None); }
+        else { super::panel_split::cancel_for_server(s, key); }
         if closed_modal || dropped_active { touch_shells(s); }
     }
 
@@ -572,51 +549,45 @@ pub(super) mod lazy {
         if open { cancel_pending(s, true, Some(tx)); } else { request_open(s, Some(tx)); }
     }
 
-    pub(in super::super) fn request_open(s: &mut App, tx: Option<&mut Tx>) {
+    pub(in super::super) fn request_open(s: &mut App, mut tx: Option<&mut Tx>) {
         let Route::Session { id, .. } = Tracked::untracked(&s.route) else { return };
         if Tracked::untracked(&s.settings).background_activity == crate::settings::BackgroundActivity::Off
             || s.session_untracked(id).is_some_and(|i| i.parent.is_some()) || crate::location_missing::replaces_composer(s) { return; }
-        let return_focus = tx.as_deref().and_then(|t| t.focused()).map(str::to_owned)
-            .filter(|k| !matches!(k.as_str(), "subagents-split-retry" | "subagents-split-reload" | "subagents-split-close"));
-        let composer_focused = Tracked::untracked(&s.composer).focused;
-        // Flush any same-tick route move before capturing `ActionOrigin::nav_index`.
-        s.sync_history();
-        let origin = ActionOrigin::capture(s);
-        let (route, nav_index) = (Tracked::untracked(&s.route).clone(), Tracked::untracked(&s.nav).index());
-        let settings_open = s.kernel.slots.try_untracked(&crate::settings::SETTINGS_SCREEN).is_some_and(|st| st.is_open());
+        let return_focus = tx.as_deref().and_then(|t| t.focused()).map(str::to_owned);
         let prev_valid = s.kernel.slots.try_untracked(&SUBAGENTS_SPLIT)
             .and_then(|st| st.lazy.active_modal()).is_some_and(|c| c.origin_valid(s, false));
-        let (is_stale, was_open) = {
+        let prev = s.kernel.slots.get_or_default_mut_untracked(&SUBAGENTS_SPLIT).lazy.take_modal();
+        let was_open = prev_valid && prev.is_some();
+        let ctx = Box::new(ModalOrigin::capture(s, return_focus, prev.filter(|_| prev_valid).map(|c| *c)));
+        let panel_stale = super::panel_split::is_stale();
+        let is_stale = {
             let st = s.kernel.slots.get_or_default_mut_untracked(&SUBAGENTS_SPLIT);
             let is_stale = is_slot_stale(st);
-            let prev = st.lazy.take_modal();
-            let was_open = prev_valid && prev.is_some();
-            let prev_ctx = prev.filter(|_| prev_valid).map(|c| *c);
-            let restore_composer = composer_focused || prev_ctx.as_ref().is_some_and(|c| c.restore_composer);
-            let restore_focus = prev_ctx.and_then(|c| c.restore_focus).or(return_focus);
-            let ctx = Box::new(ModalOrigin { origin, route, nav_index, settings_open, restore_composer, restore_focus });
             if is_stale {
                 st.phase = LoadPhase::Failed { stale: true }; st.lazy.explicit_request = false;
                 st.lazy.wake_gate.disarm(); st.lazy.stale_modal = Some(StaleModal { ctx });
+            } else if panel_stale {
+                st.lazy.explicit_request = false; st.lazy.panel_stale_modal = Some(StaleModal { ctx });
             } else {
                 st.lazy.pending_open = Some(PendingOpen { ctx });
             }
-            (is_stale, was_open)
+            is_stale
         };
         s.kernel.slots.touch(&SUBAGENTS_SPLIT);
         touch_shells(s);
         crate::pill_menu::set(s, PillMenu::Activity, true);
-        if is_stale { if !was_open { toast_load_failure(s, SURFACE_NAME, true); } return; }
-        request_load(s, true, true, tx);
+        if is_stale || panel_stale { if is_stale && !was_open { toast_load_failure(s, SURFACE_NAME, true); } return; }
+        request_load(s, true, true, tx.as_deref_mut());
+        super::panel_split::request_open(s, tx);
     }
 
     fn retry_load(s: &mut App, tx: &mut Tx) {
         let valid = s.kernel.slots.try_untracked(&SUBAGENTS_SPLIT)
             .and_then(|st| st.lazy.pending_open.as_ref()).is_some_and(|p| p.ctx.origin_valid(s, false));
-        if valid { request_load(s, true, true, Some(tx)); } else { cancel_pending(s, false, Some(tx)); }
+        if valid { request_load(s, true, true, Some(tx)); super::panel_split::request_open(s, Some(tx)); } else { cancel_pending(s, false, Some(tx)); }
     }
 
-    pub(in super::super) fn cancel_pending(s: &mut App, restore: bool, tx: Option<&mut Tx>) {
+    pub(in super::super) fn cancel_pending(s: &mut App, restore: bool, mut tx: Option<&mut Tx>) {
         let removed = {
             let Some(st) = s.kernel.slots.try_get_mut_untracked(&SUBAGENTS_SPLIT) else { return };
             let Some(ctx) = st.lazy.take_modal() else { return };
@@ -626,16 +597,18 @@ pub(super) mod lazy {
             }
             ctx
         };
+        super::panel_split::cancel_pending(s, false, tx.as_deref_mut());
         s.kernel.slots.touch(&SUBAGENTS_SPLIT);
         touch_shells(s);
         crate::pill_menu::close(s, PillMenu::Activity);
-        let ctx = *removed;
-        if !restore || !ctx.origin_valid(s, false) { return; }
-        if ctx.restore_composer && s.has_composer() && !crate::location_missing::replaces_composer(s) && s.fixture_run.stage.is_none() { s.composer.focused = true; }
-        else if let Some(key) = ctx.restore_focus && let Some(tx) = tx { tx.return_focus(key, tx.focus_visible()); }
+        if restore { (*removed).restore(s, tx); }
     }
 
     pub(in super::super) fn poll(s: &mut App, tx: &mut Tx) -> bool {
+        poll_subagents(s, tx) | super::panel_split::poll_if_pending(s, tx)
+    }
+
+    fn poll_subagents(s: &mut App, tx: &mut Tx) -> bool {
         let (needs_step, drop_modal, has_sync) = s.kernel.slots.try_untracked(&SUBAGENTS_SPLIT).map_or((false, false, false), |st| (
             st.slot.is_loading() || st.phase.is_requested(),
             st.lazy.active_modal().is_some_and(|c| !c.origin_valid(s, false)),
@@ -670,7 +643,7 @@ pub(super) mod lazy {
                     st.lazy.last_child_retry_id = None; st.lazy.wake_gate.disarm();
                 }
                 let pending_open = st.lazy.pending_open.take();
-                let dropped_stale = st.lazy.stale_modal.take().is_some();
+                let dropped_stale = st.lazy.stale_modal.take().is_some() || (drop_modal && st.lazy.panel_stale_modal.take().is_some());
                 let pending_sync = std::mem::take(&mut st.lazy.pending_sync.servers);
                 PollStep {
                     changed: changed || became_ready || pending_open.is_some() || dropped_stale,
@@ -730,8 +703,18 @@ pub(super) mod lazy {
                 let mut replayed = sync::replay_all(s, module, became_ready, step.pending_sync);
                 if let Some(open) = step.pending_open {
                     if open.ctx.origin_valid(s, false) {
-                        (module.shells_set_open)(s, true);
-                        if s.kernel.slots.try_untracked(&super::super::SHELLS).is_none_or(|sh| !sh.activity.is_open()) { crate::pill_menu::close(s, PillMenu::Activity); }
+                        if super::panel_split::is_stale() {
+                            s.kernel.slots.get_or_default_mut_untracked(&SUBAGENTS_SPLIT).lazy.panel_stale_modal = Some(StaleModal { ctx: open.ctx });
+                            s.kernel.slots.touch(&SUBAGENTS_SPLIT);
+                        } else {
+                            super::panel_split::note_origin(*open.ctx);
+                            (module.shells_set_open)(s, true);
+                            let opened = s.kernel.slots.try_untracked(&super::super::SHELLS).is_some_and(|sh| sh.activity.is_open());
+                            if !opened {
+                                crate::pill_menu::close(s, PillMenu::Activity);
+                                if !opencode_feature_subagents::shells::split_bridge::has_pending_ui() { super::panel_split::cancel_pending(s, false, Some(tx)); }
+                            }
+                        }
                         replayed = true;
                     } else { crate::pill_menu::close(s, PillMenu::Activity); }
                 }
@@ -740,16 +723,15 @@ pub(super) mod lazy {
         }
     }
 
-    fn skeleton(p: &Pal) -> El {
+    pub(super) fn skeleton(p: &Pal) -> El {
         col().key("subagents-split-skeleton").w_full().padding(14.0).gap(10.0)
             .child(skeleton_bar(p, 150.0, 12.0, 0.8)).child(skeleton_bar(p, 210.0, 10.0, 0.5)).child(skeleton_bar(p, 170.0, 10.0, 0.4))
     }
 
-    fn failed(p: &Pal, err: &LazyError<SplitError>) -> El {
-        let stale = matches!(err, LazyError::Load(SplitError::Stale { .. }));
+    pub(super) fn failed_body(p: &Pal, stale: bool, timed_out: bool, on_retry: fn(&mut App, &mut Tx)) -> El {
         let title = if stale { "A new version is available" } else { "Couldn't load background activity" };
         let detail = if stale { "Reload the page to open background activity with the latest build." }
-            else if matches!(err, LazyError::TimedOut) { "Loading timed out. Check your connection and try again." }
+            else if timed_out { "Loading timed out. Check your connection and try again." }
             else { "Check your connection and try again." };
         let k = &kit(p);
         let primary = if stale {
@@ -758,7 +740,7 @@ pub(super) mod lazy {
                 .build(k).key("subagents-split-reload")
         } else {
             widgets::button(t!("common.retry"), ButtonVariant::Contrast)
-                .on_press(|s: &mut App, tx: &mut Tx| { tx.instant(); retry_load(s, tx); })
+                .on_press(move |s: &mut App, tx: &mut Tx| { tx.instant(); on_retry(s, tx); })
                 .build(k).key("subagents-split-retry")
         };
         let close = widgets::button(t!("common.close"), ButtonVariant::Neutral)
@@ -770,6 +752,11 @@ pub(super) mod lazy {
             .child(row().gap(8.0).pt(2.0).child(primary).child(close))
     }
 
+    pub(super) fn pending_popover(s: &App, p: &Pal, id: &str, body: El) -> Vec<El> {
+        let surface = popover::surface::<App>(p, MENU, "subagents-split-surface", t!("session.activity.section.subagents")).w(280.0).child(body);
+        vec![dismiss_scrim(), popover::place(&s.diag.knobs, surface, &format!("activity-chip-{id}"), Side::Top, Align::Start, 8.0)]
+    }
+
     pub(super) fn render_pending_overlay(s: &App, cx: &Cx<App>) -> Vec<El> {
         let split = s.kernel.slots.get(&SUBAGENTS_SPLIT);
         let Some(ctx) = split.lazy.active_modal() else { return Vec::new() };
@@ -779,13 +766,16 @@ pub(super) mod lazy {
             schedule_poll_now(s);
             return Vec::new();
         }
-        if split.slot.value().is_some() { schedule_poll_now(s); }
+        if split.slot.value().is_some() && split.phase != LoadPhase::Initialized { schedule_poll_now(s); }
         let p = &crate::palette::pal(s.dark(cx));
-        let title = t!("session.activity.section.subagents");
-        let body = LazyView::new(&split.slot).region("subagents-split-region", title).region_role("group")
-            .placeholder(|| skeleton(p)).failed(|err| failed(p, err)).ready(|_| skeleton(p)).finish().w_full();
-        let surface = popover::surface::<App>(p, MENU, "subagents-split-surface", title).w(280.0).child(body);
-        let anchor = format!("activity-chip-{id}");
-        vec![dismiss_scrim(), popover::place(&s.diag.knobs, surface, &anchor, Side::Top, Align::Start, 8.0)]
+        let body = if super::panel_split::is_stale() {
+            failed_body(p, true, false, retry_load)
+        } else {
+            let title = t!("session.activity.section.subagents");
+            LazyView::new(&split.slot).region("subagents-split-region", title).region_role("group")
+                .placeholder(|| skeleton(p)).failed(|err| failed_body(p, matches!(err, LazyError::Load(SplitError::Stale { .. })), matches!(err, LazyError::TimedOut), retry_load))
+                .ready(|_| skeleton(p)).finish().w_full()
+        };
+        pending_popover(s, p, id, body)
     }
 }

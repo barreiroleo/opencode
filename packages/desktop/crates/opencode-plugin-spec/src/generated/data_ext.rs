@@ -11,6 +11,19 @@ use serde_json::Value;
 use super::*;
 use crate::{ColorSpec, impl_record};
 
+/// An audio capture device returned by `Audio.ListInputDevicesAsync`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioInputDevice {
+    /// Device identifier accepted by `Audio.StartCaptureAsync`.
+    pub id: String,
+    /// Human-readable microphone name.
+    pub name: String,
+    /// Whether this is the system default input device.
+    pub is_default: bool,
+}
+impl_record!(AudioInputDevice, ["id", "name", "isDefault"], [], []);
+
 /// Options for `Audio.StartCaptureAsync`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
