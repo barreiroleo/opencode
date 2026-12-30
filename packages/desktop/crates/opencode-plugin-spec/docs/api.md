@@ -1,4 +1,4 @@
-# OpenCode plugin API reference (contract 1.23)
+# OpenCode plugin API reference (contract 1.24)
 
 > Generated from crates/opencode-plugin-spec/contract.json by `cargo run -p opencode-plugin-spec -- --write`. Do not edit. For a walkthrough, read [Writing a plugin](writing-a-plugin.md).
 
@@ -6,7 +6,7 @@ Contents: [Versioning](#versioning) · [Modules and globals](#modules-and-global
 
 ## Versioning
 
-Contract versions are `MAJOR.MINOR`. This is contract `1.23`.
+Contract versions are `MAJOR.MINOR`. This is contract `1.24`.
 
 - A plugin names the contract it targets in plugin.toml: `contract = "1.0"`.
 - Minor versions (1.1, 1.2, …) only add: new optional properties on `ui.*` nodes and specs, new semantic tokens (each with a 1.0 fallback token), new services, methods, signals, contribution kinds and enum values. A plugin that targets 1.0 runs unchanged on every 1.x host.
@@ -550,6 +550,9 @@ The active session's or draft's composer. Halves: window.
 | `.Selection` | `() => EditorSelection` | The composer's active selection range in 0-based UTF-16 code-unit offsets. Since 1.22. |
 | `.SetSelection` | `(anchor: number, focus: number) => boolean` | Sets the composer's selection range in 0-based UTF-16 code-unit offsets. Since 1.22. |
 | `.RevealCaret` | `() => void` | Scrolls the composer field so the caret is visible. Since 1.22. |
+| `.UndoDepth` | `() => number` | How many steps the composer's undo history holds. Since 1.24. |
+| `.Pills` | `() => ComposerPill[]` | The pills in `Composer.Text()`, in order, with UTF-16 offsets. Since 1.24. |
+| `.ReplaceRanges` | `(ops: ComposerEditOp[], selection?: ComposerKeySelection) => boolean` | Applies edit ops outside a key event: consecutive `replace` ops form one undo step, `undo` and `redo` step the history, a range that cuts a pill covers it, and `selection` is set afterwards. Like the other editing methods it takes effect on the next host poll. Returns false when no composer is active. Since 1.24. |
 | `.Submitted` | `Signal<[ComposerSubmittedEvent]>` | Fires non-blockingly when a prompt is submitted from the composer. Since 1.22. |
 
 ### Office
@@ -4828,6 +4831,36 @@ Custom `@` mention provider registered with `ctx.AddMentionProvider`.
 | `icon` | `IconName \| undefined` | Optional icon name. Since 1.22. |
 | `prefix` | `string \| undefined` | Optional trigger prefix (e.g. `"pr:"`). Since 1.22. |
 | `query` | `(text: string, context: MentionProviderContext) => MentionItem[]` | Synchronous callback returning matching items. Combined output is capped at 32 items aggregate across all providers, with a 500 ms inter-callback time budget and a 500 ms context-keyed TTL cache. Since 1.22. |
+
+### ComposerEditOp
+
+One edit op for `Composer.ReplaceRanges`.
+
+| Field | Type | Description |
+|---|---|---|
+| `kind` | `string` | `"replace"`, `"undo"` or `"redo"`. Others are ignored. `undo` and `redo` each step the composer's history once, outside the undo group of the `replace` ops around them, and ignore `start`, `stop` and `text`. After them the selection is the one the history restores unless `selection` is given. A `replace` range that cuts a pill grows to cover the whole pill. Since 1.24. |
+| `start` | `number \| undefined` | Required for `replace`. Start of the replaced range, in UTF-16 code units, counted in the text left by the previous edit. Since 1.24. |
+| `stop` | `number \| undefined` | Required for `replace`. End of the replaced range, in UTF-16 code units. Since 1.24. |
+| `text` | `string \| undefined` | Required for `replace`. What takes the range's place (may be empty). Since 1.24. |
+
+### ComposerPill
+
+A pill in the composer's text.
+
+| Field | Type | Description |
+|---|---|---|
+| `start` | `number` | Where it starts, in UTF-16 code units of `Composer.Text()`. Since 1.24. |
+| `stop` | `number` | Where it ends, in UTF-16 code units. Since 1.24. |
+| `id` | `string` | The id it carries. Since 1.24. |
+
+### ComposerKeySelection
+
+A selection in UTF-16 code units.
+
+| Field | Type | Description |
+|---|---|---|
+| `anchor` | `number` | Where the selection starts. Since 1.24. |
+| `focus` | `number` | Where the caret sits. Since 1.24. |
 
 ### TitlebarItemSpec
 
