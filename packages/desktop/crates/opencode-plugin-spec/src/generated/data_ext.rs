@@ -11,17 +11,6 @@ use serde_json::Value;
 use super::*;
 use crate::{ColorSpec, impl_record};
 
-/// Options for `Audio.SpeakAsync`.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AudioSpeakOptions {
-    /// Optional platform voice name.
-    pub voice: Option<String>,
-    /// Speech rate multiplier (1.0 is normal speed).
-    pub rate: Option<f64>,
-}
-impl_record!(AudioSpeakOptions, ["voice", "rate"], [], []);
-
 /// Options for `Audio.PlayFileAsync` and `Audio.PlayBytesAsync`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -235,6 +224,61 @@ pub struct MentionItem {
     pub note: Option<String>,
 }
 impl_record!(MentionItem, ["id", "label", "description", "text", "note"], [], []);
+
+/// A key pressed in the composer, passed to `ComposerKeyHandlerSpec.onKey`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComposerKeyEvent {
+    /// The key's name (`"a"`, `"Escape"`, `"Enter"`, `"ArrowLeft"`), as in `ui.surface` key events.
+    pub key: String,
+    /// The text the key types, when it types any.
+    pub text: Option<String>,
+    /// Shift is held.
+    pub shift: bool,
+    /// Control is held.
+    pub ctrl: bool,
+    /// Alt (Option) is held.
+    pub alt: bool,
+    /// The logo key (Windows, Super) is held.
+    pub meta: bool,
+    /// The platform's command modifier is held (Command on macOS, Control elsewhere).
+    pub r#mod: bool,
+    /// The key is auto-repeating.
+    pub repeat: bool,
+    /// A suggestion list, the prompt-history list or a picker is open, so the host uses the arrow keys, Tab and Enter itself.
+    pub popover_open: bool,
+    /// The fixed end of the selection, in UTF-16 code units of `Composer.Text()`. Equals `focus` when the selection is collapsed.
+    pub anchor: i64,
+    /// The caret end of the selection, in UTF-16 code units. It sits before `anchor` when the selection was made backwards.
+    pub focus: i64,
+}
+impl_record!(ComposerKeyEvent, ["key", "text", "shift", "ctrl", "alt", "meta", "mod", "repeat", "popoverOpen", "anchor", "focus"], [], []);
+
+/// A selection in UTF-16 code units.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComposerKeySelection {
+    /// Where the selection starts.
+    pub anchor: i64,
+    /// Where the caret sits.
+    pub focus: i64,
+}
+impl_record!(ComposerKeySelection, ["anchor", "focus"], [], []);
+
+/// What `ComposerKeyHandlerSpec.onKey` returns to take a key.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComposerKeyResult {
+    /// `true` takes the key, so the host does nothing else with it. Anything else lets the key through untouched.
+    pub consume: bool,
+    /// The selection after the key is consumed.
+    pub selection: Option<ComposerKeySelection>,
+    /// Scroll the caret into view.
+    pub reveal: Option<bool>,
+    /// A host action run after the selection and `reveal`, in the same key event: `"submit"` (what Enter does, ignored while the key repeats), `"historyPrev"` and `"historyNext"` (what ArrowUp and ArrowDown do over an empty prompt or a recalled one), `"newline"` (what Shift+Enter does), `"suggestNext"`, `"suggestPrev"` and `"suggestAccept"` (Down, Up and Tab in an open suggestion list, doing nothing when none is open). Any other value, or one that does not apply now, is ignored.
+    pub action: Option<String>,
+}
+impl_record!(ComposerKeyResult, ["consume", "selection", "reveal", "action"], [], []);
 
 /// One row of the menu a composer pill opens.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
