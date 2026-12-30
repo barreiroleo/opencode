@@ -1,4 +1,4 @@
-// OpenCode plugin contract 1.23: TypeScript ambient declarations for Psychoscript JS plugins.
+// OpenCode plugin contract 1.24: TypeScript ambient declarations for Psychoscript JS plugins.
 // Generated from crates/opencode-plugin-spec/contract.json by `cargo run -p opencode-plugin-spec -- --write`. Do not edit.
 // Type-check plugins with `tsc --noEmit -p plugins/tsconfig.json`.
 
@@ -10100,6 +10100,63 @@ interface MentionProviderSpec {
     query: (text: string, context: MentionProviderContext) => MentionItem[];
 }
 
+/** One edit op for `Composer.ReplaceRanges`. */
+interface ComposerEditOp {
+    /**
+     * `"replace"`, `"undo"` or `"redo"`. Others are ignored. `undo` and `redo` each step the composer's history once, outside the undo group of the `replace` ops around them, and ignore `start`, `stop` and `text`. After them the selection is the one the history restores unless `selection` is given. A `replace` range that cuts a pill grows to cover the whole pill.
+     * @since 1.24
+     */
+    kind: string;
+    /**
+     * Required for `replace`. Start of the replaced range, in UTF-16 code units, counted in the text left by the previous edit.
+     * @since 1.24
+     */
+    start?: number;
+    /**
+     * Required for `replace`. End of the replaced range, in UTF-16 code units.
+     * @since 1.24
+     */
+    stop?: number;
+    /**
+     * Required for `replace`. What takes the range's place (may be empty).
+     * @since 1.24
+     */
+    text?: string;
+}
+
+/** A pill in the composer's text. */
+interface ComposerPill {
+    /**
+     * Where it starts, in UTF-16 code units of `Composer.Text()`.
+     * @since 1.24
+     */
+    start: number;
+    /**
+     * Where it ends, in UTF-16 code units.
+     * @since 1.24
+     */
+    stop: number;
+    /**
+     * The id it carries.
+     * @since 1.24
+     */
+    id: string;
+}
+
+/** A selection in UTF-16 code units. */
+interface ComposerKeySelection {
+    /**
+     * Where the selection starts.
+     * @since 1.24
+     */
+    anchor: number;
+    /**
+     * Where the caret sits.
+     * @since 1.24
+     */
+    focus: number;
+}
+
 /** A pill at the titlebar's end. Desktop's plugin API calls it `TitlebarItem`. */
 interface TitlebarItemSpec {
     /** Its id within the plugin. */
@@ -13148,6 +13205,21 @@ interface ComposerService {
      * @since 1.22
      */
     RevealCaret(): void;
+    /**
+     * How many steps the composer's undo history holds.
+     * @since 1.24
+     */
+    UndoDepth(): number;
+    /**
+     * The pills in `Composer.Text()`, in order, with UTF-16 offsets.
+     * @since 1.24
+     */
+    Pills(): ComposerPill[];
+    /**
+     * Applies edits in order: consecutive `replace` ops form one undo step, `undo` and `redo` step the history, a range that cuts a pill covers it, and `selection` is set afterwards. Writes follow the composer scheduling rules. Returns false when no composer is active.
+     * @since 1.24
+     */
+    ReplaceRanges(ops: ComposerEditOp[], selection?: ComposerKeySelection): boolean;
     /**
      * Fires non-blockingly when a prompt is submitted from the composer.
      * @since 1.22

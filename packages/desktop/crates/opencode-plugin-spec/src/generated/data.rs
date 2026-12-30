@@ -1128,3 +1128,14 @@ pub struct AudioPosition {
     pub rate: f64,
 }
 impl_record!(AudioPosition, ["time", "duration", "rate"], [], []);
+
+/// Options for `Audio.SpeakAsync`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioSpeakOptions {
+    /// Optional platform voice name.
+    pub voice: Option<String>,
+    /// Speech rate multiplier (1.0 is normal speed).
+    pub rate: Option<f64>,
+}
+impl_record!(AudioSpeakOptions, ["voice", "rate"], [], []);

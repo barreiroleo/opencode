@@ -9,7 +9,7 @@ use rune::Tx;
 use session_view::composer::ComposerHost as _;
 
 use super::super::super::cx::{self, Dep, Request};
-use super::super::super::services::{composer_state, lazy_signals, spec_half, with_app};
+use super::super::super::services::{composer::matches_server, composer_state, lazy_signals, spec_half, with_app};
 use super::super::super::vm::Vmx;
 use crate::{App, Route};
 
@@ -41,6 +41,24 @@ fn composer_later(what: &str, f: impl FnOnce(&mut App, &mut Tx) + Send + 'static
             }
         }));
         Ok(())
+    })
+}
+
+fn composer_write(vmx: &Vmx, what: &str, f: impl FnOnce(&mut App, &mut Tx) + Send + 'static) -> JsResult<()> {
+    let route = with_app(what, |app| Ok(composer_state::current_route_key(app)))?;
+    let origin = vmx.half.server.clone();
+    let plugin = vmx.half.id.to_string();
+    let vm = vmx.vm.get();
+    composer_later(what, move |app, tx| {
+        if !composer_editable(app) || !matches_server(origin.as_deref(), app) || !composer_state::route_key_matches(app, &route) {
+            return;
+        }
+        let live = rune::Tracked::untracked(&app.plugins).running().any(|(_, p)| {
+            p.manifest.id.as_str() == plugin && p.half.adopted_vm.get() == Some(vm)
+        });
+        if live {
+            f(app, tx);
+        }
     })
 }
 
@@ -456,6 +474,52 @@ impl binding::Service for ComposerServiceHost {
                 tx.instant();
                 crate::plugin_host::bump_scope(crate::plugin_host::SurfaceScope::Composer);
             }
+        })?;
+        Ok(true)
+    }
+
+    fn undo_depth(&self, _ctx: &mut HostCtx<'_>) -> JsResult<i64> {
+        cx::read(Dep::ComposerText);
+        with_app("Composer.UndoDepth", |app| {
+            if !matches_server(self.vmx.half.server.as_deref(), app) { return Ok(0); }
+            let depth = rune::Tracked::untracked(&app.composer).history_len().0;
+            Ok(i64::try_from(depth).unwrap_or(i64::MAX))
+        })
+    }
+
+    fn pills(&self, _ctx: &mut HostCtx<'_>) -> JsResult<Encoded<Vec<spec::ComposerPill>>> {
+        cx::read(Dep::ComposerText);
+        with_app("Composer.Pills", |app| {
+            if !matches_server(self.vmx.half.server.as_deref(), app) { return Ok(Vec::new().into()); }
+            let text = &app.composer.text;
+            let pills: Vec<spec::ComposerPill> = app
+                .composer
+                .pills()
+                .map(|(r, id)| spec::ComposerPill {
+                    start: crate::plugin_host::editors::utf8_to_utf16(text, r.start) as f64,
+                    stop: crate::plugin_host::editors::utf8_to_utf16(text, r.end) as f64,
+                    id: id.to_string(),
+                })
+                .collect();
+            Ok(pills.into())
+        })
+    }
+
+    fn replace_ranges(
+        &self,
+        _ctx: &mut HostCtx<'_>,
+        ops: Vec<spec::ComposerEditOp>,
+        selection: Option<spec::ComposerKeySelection>,
+    ) -> JsResult<bool> {
+        let origin = self.vmx.half.server.clone();
+        let active = with_app("Composer.ReplaceRanges", |app| {
+            Ok(matches_server(origin.as_deref(), app) && composer_editable(app))
+        })?;
+        if !active {
+            return Ok(false);
+        }
+        composer_write(&self.vmx, "Composer.ReplaceRanges", move |s, tx| {
+            crate::plugin_host::services::composer::edit::replace_ranges(s, &ops, selection.as_ref(), tx);
         })?;
         Ok(true)
     }
