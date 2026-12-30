@@ -553,6 +553,7 @@ The active session's or draft's composer. Halves: window.
 | `.UndoDepth` | `() => number` | How many steps the composer's undo history holds. Since 1.24. |
 | `.Pills` | `() => ComposerPill[]` | The pills in `Composer.Text()`, in order, with UTF-16 offsets. Since 1.24. |
 | `.ReplaceRanges` | `(ops: ComposerEditOp[], selection?: ComposerKeySelection) => boolean` | Applies edit ops outside a key event: consecutive `replace` ops form one undo step, `undo` and `redo` step the history, a range that cuts a pill covers it, and `selection` is set afterwards. Like the other editing methods it takes effect on the next host poll. Returns false when no composer is active. Since 1.24. |
+| `.SetDecorations` | `(decor: ComposerDecorations) => void` | Paints `decor` over the composer's text, such as a block or underline caret and highlighted ranges. Each call replaces this plugin's previous decorations, and `{}` clears them. Editing the text or changing route clears them too. Takes effect on the next host poll. Since 1.24. |
 | `.Submitted` | `Signal<[ComposerSubmittedEvent]>` | Fires non-blockingly when a prompt is submitted from the composer. Since 1.22. |
 
 ### Office
@@ -4918,6 +4919,26 @@ A pill in the row above a session's composer. Desktop's plugin API calls it `Com
 | `show` | `(props: ComposerPillProps) => ComposerPillView \| null \| undefined` | What it shows above this session's composer, or `null \| undefined` for nothing. Must be synchronous. |
 | `renderMenu` | `((view: View, props: ComposerPillProps) => UiNode \| null \| undefined) \| undefined` | Content for the popover the pill opens. The host owns the capsule and the popover's frame (its width, a 4 pt inset, placement, focus and dismissal); everything inside, any heading included, is yours. |
 | `run` | `((props: ComposerPillProps) => void) \| undefined` | Runs on a click when the pill has no menu. |
+
+### ComposerDecorationRange
+
+A range of the composer's text a plugin paints, as a half-open range in UTF-16 code units of `Composer.Text()`.
+
+| Field | Type | Description |
+|---|---|---|
+| `start` | `number` | Where it starts. Since 1.24. |
+| `end` | `number` | Where it ends, exclusive. Empty and inverted ranges are ignored, and a range that cuts a pill grows to cover it. Since 1.24. |
+| `kind` | `string` | `"visual"` paints it as a selection, `"yank"` as a yank flash, `"search"` as a search match in a warm highlight that keeps the text color under a selection or flash. Other values are ignored. Since 1.24. |
+
+### ComposerDecorations
+
+What a plugin paints over the composer's text without changing its selection. Each value replaces everything the plugin painted before, and an empty one clears it.
+
+| Field | Type | Description |
+|---|---|---|
+| `block` | `boolean \| undefined` | Draw a block over the next character. Pills use a wide bar and empty prompts keep the default caret. Since 1.24. |
+| `underline` | `boolean \| undefined` | Underline the character at the caret. Takes precedence over block. Since 1.24. |
+| `ranges` | `ComposerDecorationRange[] \| undefined` | The host paints up to 1,024 ranges and ignores the rest. Since 1.24. |
 
 ### CodeBlockProps
 

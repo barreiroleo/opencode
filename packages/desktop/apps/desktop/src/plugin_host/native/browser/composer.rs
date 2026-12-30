@@ -9,25 +9,13 @@ use rune::Tx;
 use session_view::composer::ComposerHost as _;
 
 use super::super::super::cx::{self, Dep, Request};
-use super::super::super::services::{composer_state, lazy_signals, spec_half, with_app};
+use super::super::super::services::{composer::matches_server, composer_state, lazy_signals, spec_half, with_app};
+use super::super::super::services::composer::decor::Owner;
 use super::super::super::vm::Vmx;
 use crate::{App, Route};
 
 fn composer_editable(s: &App) -> bool {
     s.has_composer() && !s.settings_open()
-}
-
-fn origin_matches_key(origin: &str, key: &opencode_kit::servers::ServerKey) -> bool {
-    let norm = origin.trim_end_matches('/');
-    if key.is_sidecar() {
-        crate::servers::runtime::own_server().is_some_and(|s| s.base.trim_end_matches('/') == norm)
-    } else {
-        key.as_str().trim_end_matches('/') == norm
-    }
-}
-
-fn origin_matches_app(origin: Option<&str>, app: &App) -> bool {
-    origin.is_none_or(|o| origin_matches_key(o, crate::servers::runtime::active(app)))
 }
 
 fn focus_composer(s: &mut App, tx: &mut Tx) {
@@ -63,7 +51,7 @@ fn plugin_composer_later(vmx: &Vmx, what: &str, f: impl FnOnce(&mut App, &mut Tx
     let plugin = vmx.half.id.to_string();
     let vm = vmx.vm.get();
     composer_later(what, move |app, tx| {
-        if !origin_matches_app(origin.as_deref(), app) || !composer_state::route_key_matches(app, &route) {
+        if !matches_server(origin.as_deref(), app) || !composer_state::route_key_matches(app, &route) {
             return;
         }
         let live = rune::Tracked::untracked(&app.plugins).running().any(|(_, p)| {
@@ -102,21 +90,6 @@ struct ComposerServiceHost {
 }
 
 impl ComposerServiceHost {
-    fn same_origin(&self, app: &App) -> bool {
-        origin_matches_app(self.vmx.half.server.as_deref(), app)
-    }
-
-    fn check_origin(&self, what: &str) -> JsResult<()> {
-        let Some(origin) = self.vmx.half.server.as_deref() else { return Ok(()); };
-        let ok = cx::with_app(|app| origin_matches_app(Some(origin), app)).unwrap_or(false);
-        if !ok {
-            return Err(opencode_plugin_runtime::js::JsError::runtime(format!(
-                "{what}: remote plugin cannot access another server"
-            )));
-        }
-        Ok(())
-    }
-
     fn attach_new(&self, what: &str, empty: bool, make: impl FnOnce(String) -> Request) -> JsResult<Option<String>> {
         if empty {
             return Ok(None);
@@ -509,7 +482,7 @@ impl binding::Service for ComposerServiceHost {
     fn undo_depth(&self, _ctx: &mut HostCtx<'_>) -> JsResult<i64> {
         cx::read(Dep::ComposerText);
         with_app("Composer.UndoDepth", |app| {
-            if !self.same_origin(app) { return Ok(0); }
+            if !matches_server(self.vmx.half.server.as_deref(), app) { return Ok(0); }
             let depth = rune::Tracked::untracked(&app.composer).history_len().0;
             Ok(i64::try_from(depth).unwrap_or(i64::MAX))
         })
@@ -518,7 +491,7 @@ impl binding::Service for ComposerServiceHost {
     fn pills(&self, _ctx: &mut HostCtx<'_>) -> JsResult<Encoded<Vec<spec::ComposerPill>>> {
         cx::read(Dep::ComposerText);
         with_app("Composer.Pills", |app| {
-            if !self.same_origin(app) { return Ok(Vec::new().into()); }
+            if !matches_server(self.vmx.half.server.as_deref(), app) { return Ok(Vec::new().into()); }
             let text = &app.composer.text;
             let pills: Vec<spec::ComposerPill> = app
                 .composer
@@ -539,8 +512,10 @@ impl binding::Service for ComposerServiceHost {
         ops: Vec<spec::ComposerEditOp>,
         selection: Option<spec::ComposerKeySelection>,
     ) -> JsResult<bool> {
-        self.check_origin("Composer.ReplaceRanges")?;
-        let active = with_app("Composer.ReplaceRanges", |app| Ok(composer_editable(app)))?;
+        let origin = self.vmx.half.server.clone();
+        let active = with_app("Composer.ReplaceRanges", |app| {
+            Ok(matches_server(origin.as_deref(), app) && composer_editable(app))
+        })?;
         if !active {
             return Ok(false);
         }
@@ -548,6 +523,13 @@ impl binding::Service for ComposerServiceHost {
             crate::plugin_host::services::composer::edit::replace_ranges(s, &ops, selection.as_ref(), tx);
         })?;
         Ok(true)
+    }
+
+    fn set_decorations(&self, _ctx: &mut HostCtx<'_>, decor: spec::ComposerDecorations) -> JsResult<()> {
+        let owner = Owner { plugin: self.vmx.half.id.to_string(), vm: Some(self.vmx.vm.get()) };
+        plugin_composer_later(&self.vmx, "Composer.SetDecorations", move |s, tx| {
+            crate::plugin_host::services::composer::decor::set(s, &owner, &decor, tx);
+        })
     }
 
     fn reveal_caret(&self, _ctx: &mut HostCtx<'_>) -> JsResult<()> {

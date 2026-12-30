@@ -1139,3 +1139,12 @@ pub struct AudioSpeakOptions {
     pub rate: Option<f64>,
 }
 impl_record!(AudioSpeakOptions, ["voice", "rate"], [], []);
+
+/// Options for `Audio.PlayFileAsync` and `Audio.PlayBytesAsync`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioPlayOptions {
+    /// Audio gain in `[0, 1]`. Defaults to 1.
+    pub volume: Option<f64>,
+}
+impl_record!(AudioPlayOptions, ["volume"], [], []);

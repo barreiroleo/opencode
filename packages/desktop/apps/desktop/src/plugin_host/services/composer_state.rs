@@ -189,6 +189,7 @@ pub(crate) static COMPOSER_GHOST: Slot<GhostTextStore> = Slot::new();
 
 /// Clears all plugin ghost text when the user edits or submits composer text.
 pub fn on_composer_edit(app: &mut App) {
+    super::composer::decor::on_edit(app);
     if app.kernel.slots.untracked(&COMPOSER_GHOST).active().is_some() {
         app.kernel.slots.get_mut(&COMPOSER_GHOST).step(GhostEvent::ClearAll);
     }
@@ -196,20 +197,22 @@ pub fn on_composer_edit(app: &mut App) {
 
 /// Clears ghost text if the active session/draft route changed since it was set.
 pub fn poll_route(app: &mut App) -> bool {
+    let decor = super::composer::decor::poll_route(app);
     let store = app.kernel.slots.untracked(&COMPOSER_GHOST);
     if store.active().is_none() {
-        return false;
+        return decor;
     }
     if !route_key_matches(app, &store.route_key) {
         let route = current_route_key(app);
-        return app.kernel.slots.get_mut(&COMPOSER_GHOST).step(GhostEvent::RouteChanged(route));
+        return app.kernel.slots.get_mut(&COMPOSER_GHOST).step(GhostEvent::RouteChanged(route)) | decor;
     }
-    false
+    decor
 }
 
 /// Reaps a plugin's ghost text and cached panel query deps on stop or hot reload, then
 /// refreshes the precomputed composer-text observer flag.
 pub fn reap_plugin(app: &mut App, plugin: &str, keep_vm: Option<u64>) {
+    super::composer::decor::reap(app, plugin, keep_vm);
     if app.kernel.slots.untracked(&COMPOSER_GHOST).entries.contains_key(plugin) {
         app.kernel.slots.get_mut(&COMPOSER_GHOST).step(GhostEvent::ReapPlugin {
             plugin: plugin.to_owned(),

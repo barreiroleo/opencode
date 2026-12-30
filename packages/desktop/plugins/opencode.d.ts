@@ -10224,6 +10224,44 @@ interface ComposerPillSpec {
     run?: (props: ComposerPillProps) => void;
 }
 
+/** A range of the composer's text a plugin paints, as a half-open range in UTF-16 code units of `Composer.Text()`. */
+interface ComposerDecorationRange {
+    /**
+     * Where it starts.
+     * @since 1.24
+     */
+    start: number;
+    /**
+     * Where it ends, exclusive. Empty and inverted ranges are ignored, and a range that cuts a pill grows to cover it.
+     * @since 1.24
+     */
+    end: number;
+    /**
+     * `"visual"` paints it as a selection, `"yank"` as a yank flash, `"search"` as a search match in a warm highlight that keeps the text color under a selection or flash. Other values are ignored.
+     * @since 1.24
+     */
+    kind: string;
+}
+
+/** What a plugin paints over the composer's text without changing its selection. Each value replaces everything the plugin painted before, and an empty one clears it. */
+interface ComposerDecorations {
+    /**
+     * Draw a block over the next character. Pills use a wide bar and empty prompts keep the default caret.
+     * @since 1.24
+     */
+    block?: boolean;
+    /**
+     * Underline the character at the caret. Takes precedence over block.
+     * @since 1.24
+     */
+    underline?: boolean;
+    /**
+     * The host paints up to 1,024 ranges and ignores the rest.
+     * @since 1.24
+     */
+    ranges?: ComposerDecorationRange[];
+}
+
 /** One complete fenced code block. */
 interface CodeBlockProps {
     /** The source between the fences. */
@@ -13220,6 +13258,11 @@ interface ComposerService {
      * @since 1.24
      */
     ReplaceRanges(ops: ComposerEditOp[], selection?: ComposerKeySelection): boolean;
+    /**
+     * Paints `decor` over the composer's text, such as a block or underline caret and highlighted ranges. Each call replaces this plugin's previous decorations, and `{}` clears them. Editing the text or changing route clears them too. Takes effect on the next host poll.
+     * @since 1.24
+     */
+    SetDecorations(decor: ComposerDecorations): void;
     /**
      * Fires non-blockingly when a prompt is submitted from the composer.
      * @since 1.22
