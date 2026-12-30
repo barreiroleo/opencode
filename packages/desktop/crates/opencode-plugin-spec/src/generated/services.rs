@@ -461,6 +461,7 @@ pub static COMPOSER_SERVICE: ServiceSpec = ServiceSpec {
         MethodSpec { name: "Selection", yields: false, halves: &[], params: &[], ret: "EditorSelection" },
         MethodSpec { name: "SetSelection", yields: false, halves: &[], params: &[ParamSpec { name: "anchor", ty: "integer", optional: false }, ParamSpec { name: "focus", ty: "integer", optional: false }], ret: "boolean" },
         MethodSpec { name: "RevealCaret", yields: false, halves: &[], params: &[], ret: "()" },
+        MethodSpec { name: "SetDecorations", yields: false, halves: &[], params: &[ParamSpec { name: "decor", ty: "ComposerDecorations", optional: false }], ret: "()" },
     ],
     signals: &[SignalSpec { name: "PickerChanged", halves: &[] }, SignalSpec { name: "TextChanged", halves: &[] }, SignalSpec { name: "FocusChanged", halves: &[] }, SignalSpec { name: "Submitted", halves: &[] }],
 };

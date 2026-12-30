@@ -23,6 +23,7 @@ pub(super) trait ComposerOps: 'static {
     fn composer_shell_mode(&self) -> bool;
     fn composer_held_height(&self) -> Option<f32>;
     fn composer_ghost_text(&self) -> Option<(&str, &str)>;
+    fn composer_decor(&self) -> Option<&super::Decor>;
     fn composer_placeholder(&self) -> String;
     fn assistive(&self) -> bool;
     fn composer_active_popup(&self) -> Option<&'static str>;
@@ -61,6 +62,7 @@ impl<S: ComposerHost> ComposerOps for S {
     fn composer_shell_mode(&self) -> bool { <S as ComposerHost>::composer_shell_mode(self) }
     fn composer_held_height(&self) -> Option<f32> { <S as ComposerHost>::composer_held_height(self) }
     fn composer_ghost_text(&self) -> Option<(&str, &str)> { <S as ComposerHost>::composer_ghost_text(self) }
+    fn composer_decor(&self) -> Option<&super::Decor> { <S as ComposerHost>::composer_decor(self) }
     fn composer_placeholder(&self) -> String { <S as ComposerHost>::composer_placeholder(self) }
     fn assistive(&self) -> bool { <S as TimelineHost>::assistive(self) }
     fn composer_active_popup(&self) -> Option<&'static str> { <S as ComposerHost>::composer_active_popup(self) }
@@ -117,6 +119,7 @@ pub(super) fn prep_prompt_pad_inner<'a>(s: &'a dyn ComposerOps, p: &Pal, scope: 
         fade,
         empty,
         ghost,
+        decor: s.composer_decor().filter(|_| !edit.is_composing()),
         placeholder,
         assistive,
         active_popup,
@@ -199,6 +202,7 @@ pub(super) fn prompt_pad_version(
         (opencode_ui::style::touch_controls(), opencode_ui::keymap::overrides::version(), opencode_i18n::locale().id()),
         (prep.shell, prep.fade, prep.empty, prep.assistive, prep.spellcheck, prep.smart_period, prep.text_replacement),
         (prep.ghost, &prep.placeholder.0, prep.active_popup, prep.active_option.as_deref()),
+        prep.decor,
     )
         .hash(&mut h);
     h.finish()

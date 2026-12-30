@@ -3,18 +3,42 @@
 use std::rc::Rc;
 
 use opencode_plugin_runtime::bindings::{Encoded, services::composer as binding};
-use opencode_plugin_runtime::js::{HostCtx, JsResult, Val};
+use opencode_plugin_runtime::js::{HostCtx, JsError, JsResult, Val};
 use opencode_plugin_spec as spec;
 use rune::Tx;
 use session_view::composer::ComposerHost as _;
 
 use super::super::super::cx::{self, Dep, Request};
+use super::super::super::services::composer::decor::Owner;
 use super::super::super::services::{composer_state, lazy_signals, spec_half, with_app};
 use super::super::super::vm::Vmx;
 use crate::{App, Route};
 
 fn composer_editable(s: &App) -> bool {
     s.has_composer() && !s.settings_open()
+}
+
+/// Whether a plugin whose origin server is `origin` matches the active server of `app`,
+/// accounting for a local server whose active key is the sidecar.
+fn origin_matches_app(origin: Option<&str>, app: &App) -> bool {
+    origin.is_none_or(|origin| {
+        let norm = origin.trim_end_matches('/');
+        let key = crate::servers::runtime::active(app);
+        if key.is_sidecar() {
+            crate::servers::runtime::own_server().is_some_and(|s| s.base.trim_end_matches('/') == norm)
+        } else {
+            key.as_str().trim_end_matches('/') == norm
+        }
+    })
+}
+
+fn require_active_server(origin: Option<&str>, api: &str) -> JsResult<()> {
+    let Some(origin) = origin else { return Ok(()) };
+    let ok = cx::with_app(|app| origin_matches_app(Some(origin), app)).unwrap_or(false);
+    if !ok {
+        return Err(JsError::runtime(format!("{api}: remote plugin cannot access another server")));
+    }
+    Ok(())
 }
 
 fn focus_composer(s: &mut App, tx: &mut Tx) {
@@ -41,6 +65,24 @@ fn composer_later(what: &str, f: impl FnOnce(&mut App, &mut Tx) + Send + 'static
             }
         }));
         Ok(())
+    })
+}
+
+fn plugin_composer_later(vmx: &Vmx, what: &str, f: impl FnOnce(&mut App, &mut Tx) + Send + 'static) -> JsResult<()> {
+    let route = with_app(what, |app| Ok(composer_state::current_route_key(app)))?;
+    let origin = vmx.half.server.clone();
+    let plugin = vmx.half.id.to_string();
+    let vm = vmx.vm.get();
+    composer_later(what, move |app, tx| {
+        if !origin_matches_app(origin.as_deref(), app) || !composer_state::route_key_matches(app, &route) {
+            return;
+        }
+        let live = rune::Tracked::untracked(&app.plugins).running().any(|(_, p)| {
+            p.manifest.id.as_str() == plugin && p.half.adopted_vm.get() == Some(vm)
+        });
+        if live {
+            f(app, tx);
+        }
     })
 }
 
@@ -465,6 +507,14 @@ impl binding::Service for ComposerServiceHost {
             focus_composer(s, tx);
             tx.focus("prompt", false);
             tx.scroll_into_view("prompt");
+        })
+    }
+
+    fn set_decorations(&self, _ctx: &mut HostCtx<'_>, decor: spec::ComposerDecorations) -> JsResult<()> {
+        require_active_server(self.vmx.half.server.as_deref(), "Composer.SetDecorations")?;
+        let owner = Owner { plugin: self.vmx.half.id.to_string(), vm: Some(self.vmx.vm.get()) };
+        plugin_composer_later(&self.vmx, "Composer.SetDecorations", move |s, tx| {
+            crate::plugin_host::services::composer::decor::set(s, &owner, &decor, tx);
         })
     }
 }

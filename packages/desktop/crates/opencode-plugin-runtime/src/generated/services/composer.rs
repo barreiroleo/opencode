@@ -55,6 +55,7 @@ pub const KEY_SET_AGENT: Key = Key::new("SetAgent");
 pub const KEY_SELECTION: Key = Key::new("Selection");
 pub const KEY_SET_SELECTION: Key = Key::new("SetSelection");
 pub const KEY_REVEAL_CARET: Key = Key::new("RevealCaret");
+pub const KEY_SET_DECORATIONS: Key = Key::new("SetDecorations");
 
 /// Typed host implementation trait for `Composer`.
 pub trait Service: 'static {
@@ -116,6 +117,8 @@ pub trait Service: 'static {
     fn set_selection(&self, ctx: &mut HostCtx<'_>, anchor: i64, focus: i64) -> JsResult<bool>;
     /// Scrolls the composer field so the caret is visible.
     fn reveal_caret(&self, ctx: &mut HostCtx<'_>) -> JsResult<()>;
+    /// Paints `decor` over the composer's text, such as a block or underline caret and highlighted ranges. Each call replaces this plugin's previous decorations, and `{}` clears them. Editing the text or changing route clears them too. Takes effect on the next host poll.
+    fn set_decorations(&self, ctx: &mut HostCtx<'_>, decor: spec::ComposerDecorations) -> JsResult<()>;
 }
 
 /// Registers all `Composer` methods on `obj` using static keys after checking `half`.
@@ -253,8 +256,13 @@ pub fn register<S: Service>(ctx: &mut HostCtx<'_>, obj: Val, half: spec::Half, s
         let p1 = arg_i64(args, 1)?;
         Ok(svc_27.set_selection(ctx, p0, p1)?.encode_val(ctx))
     });
+    let svc_28 = Rc::clone(&svc);
     method(ctx, obj, KEY_REVEAL_CARET.as_str(), move |ctx, _args| {
-        Ok(svc.reveal_caret(ctx)?.encode_val(ctx))
+        Ok(svc_28.reveal_caret(ctx)?.encode_val(ctx))
+    });
+    method(ctx, obj, KEY_SET_DECORATIONS.as_str(), move |ctx, args| {
+        let p0 = arg_decode::<spec::ComposerDecorations>(ctx, args, 0, "ComposerDecorations")?;
+        Ok(svc.set_decorations(ctx, p0)?.encode_val(ctx))
     });
     Ok(())
 }

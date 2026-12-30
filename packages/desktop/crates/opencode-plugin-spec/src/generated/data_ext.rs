@@ -11,17 +11,6 @@ use serde_json::Value;
 use super::*;
 use crate::{ColorSpec, impl_record};
 
-/// Options for `Audio.SpeakAsync`.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AudioSpeakOptions {
-    /// Optional platform voice name.
-    pub voice: Option<String>,
-    /// Speech rate multiplier (1.0 is normal speed).
-    pub rate: Option<f64>,
-}
-impl_record!(AudioSpeakOptions, ["voice", "rate"], [], []);
-
 /// Options for `Audio.PlayFileAsync` and `Audio.PlayBytesAsync`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -270,6 +259,33 @@ pub struct ComposerPillView {
     pub rows: Option<Vec<ComposerPillRow>>,
 }
 impl_record!(ComposerPillView, ["label", "icon", "tone", "title", "rows"], [], []);
+
+/// A range of the composer's text a plugin paints, as a half-open range in UTF-16 code units of `Composer.Text()`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComposerDecorationRange {
+    /// Where it starts.
+    pub start: i64,
+    /// Where it ends, exclusive. Empty and inverted ranges are ignored, and a range that cuts a pill grows to cover it.
+    pub end: i64,
+    /// `"visual"` paints it as a selection, `"yank"` as a yank flash, `"search"` as a search match in a warm highlight that keeps the text color under a selection or flash. Other values are ignored.
+    pub kind: String,
+}
+impl_record!(ComposerDecorationRange, ["start", "end", "kind"], [], []);
+
+/// What a plugin paints over the composer's text without changing its selection. Each value replaces everything the plugin painted before, and an empty one clears it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComposerDecorations {
+    /// Draw a block over the next character. Pills use a wide bar and empty prompts keep the default caret.
+    pub block: Option<bool>,
+    /// Underline the character at the caret. Takes precedence over block.
+    pub underline: Option<bool>,
+    /// The host paints up to 1,024 ranges and ignores the rest.
+    #[serde(default, deserialize_with = "crate::lenient::opt_seq")]
+    pub ranges: Option<Vec<ComposerDecorationRange>>,
+}
+impl_record!(ComposerDecorations, ["block", "underline", "ranges"], [], []);
 
 /// An MCP tool result with an image: a text part and the image.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

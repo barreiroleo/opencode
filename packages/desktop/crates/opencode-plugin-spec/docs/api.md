@@ -1,4 +1,4 @@
-# OpenCode plugin API reference (contract 1.23)
+# OpenCode plugin API reference (contract 1.24)
 
 > Generated from crates/opencode-plugin-spec/contract.json by `cargo run -p opencode-plugin-spec -- --write`. Do not edit. For a walkthrough, read [Writing a plugin](writing-a-plugin.md).
 
@@ -6,7 +6,7 @@ Contents: [Versioning](#versioning) · [Modules and globals](#modules-and-global
 
 ## Versioning
 
-Contract versions are `MAJOR.MINOR`. This is contract `1.23`.
+Contract versions are `MAJOR.MINOR`. This is contract `1.24`.
 
 - A plugin names the contract it targets in plugin.toml: `contract = "1.0"`.
 - Minor versions (1.1, 1.2, …) only add: new optional properties on `ui.*` nodes and specs, new semantic tokens (each with a 1.0 fallback token), new services, methods, signals, contribution kinds and enum values. A plugin that targets 1.0 runs unchanged on every 1.x host.
@@ -550,6 +550,7 @@ The active session's or draft's composer. Halves: window.
 | `.Selection` | `() => EditorSelection` | The composer's active selection range in 0-based UTF-16 code-unit offsets. Since 1.22. |
 | `.SetSelection` | `(anchor: number, focus: number) => boolean` | Sets the composer's selection range in 0-based UTF-16 code-unit offsets. Since 1.22. |
 | `.RevealCaret` | `() => void` | Scrolls the composer field so the caret is visible. Since 1.22. |
+| `.SetDecorations` | `(decor: ComposerDecorations) => void` | Paints `decor` over the composer's text, such as a block or underline caret and highlighted ranges. Each call replaces this plugin's previous decorations, and `{}` clears them. Editing the text or changing route clears them too. Takes effect on the next host poll. Since 1.24. |
 | `.Submitted` | `Signal<[ComposerSubmittedEvent]>` | Fires non-blockingly when a prompt is submitted from the composer. Since 1.22. |
 
 ### Office
@@ -4885,6 +4886,26 @@ A pill in the row above a session's composer. Desktop's plugin API calls it `Com
 | `show` | `(props: ComposerPillProps) => ComposerPillView \| null \| undefined` | What it shows above this session's composer, or `null \| undefined` for nothing. Must be synchronous. |
 | `renderMenu` | `((view: View, props: ComposerPillProps) => UiNode \| null \| undefined) \| undefined` | Content for the popover the pill opens. The host owns the capsule and the popover's frame (its width, a 4 pt inset, placement, focus and dismissal); everything inside, any heading included, is yours. |
 | `run` | `((props: ComposerPillProps) => void) \| undefined` | Runs on a click when the pill has no menu. |
+
+### ComposerDecorationRange
+
+A range of the composer's text a plugin paints, as a half-open range in UTF-16 code units of `Composer.Text()`.
+
+| Field | Type | Description |
+|---|---|---|
+| `start` | `number` | Where it starts. Since 1.24. |
+| `end` | `number` | Where it ends, exclusive. Empty and inverted ranges are ignored, and a range that cuts a pill grows to cover it. Since 1.24. |
+| `kind` | `string` | `"visual"` paints it as a selection, `"yank"` as a yank flash, `"search"` as a search match in a warm highlight that keeps the text color under a selection or flash. Other values are ignored. Since 1.24. |
+
+### ComposerDecorations
+
+What a plugin paints over the composer's text without changing its selection. Each value replaces everything the plugin painted before, and an empty one clears it.
+
+| Field | Type | Description |
+|---|---|---|
+| `block` | `boolean \| undefined` | Draw a block over the next character. Pills use a wide bar and empty prompts keep the default caret. Since 1.24. |
+| `underline` | `boolean \| undefined` | Underline the character at the caret. Takes precedence over block. Since 1.24. |
+| `ranges` | `ComposerDecorationRange[] \| undefined` | The host paints up to 1,024 ranges and ignores the rest. Since 1.24. |
 
 ### CodeBlockProps
 

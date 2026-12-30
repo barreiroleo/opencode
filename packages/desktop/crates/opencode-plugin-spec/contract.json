@@ -1,6 +1,6 @@
 {
   "$comment": "The OpenCode plugin contract: the single source of truth for TypeScript plugin declarations (plugins/opencode.d.ts), plugin.toml schema, API docs and the host's Rust decoders. Edit this file, then run `cargo run -p opencode-plugin-spec -- --write`. Type strings use the canonical contract DSL; `integer` is a whole number (JS `number`), `buffer` maps to `Uint8Array`, and `*Async` methods return `Promise<T>`.",
-  "contract": "1.23",
+  "contract": "1.24",
   "versioning": {
     "format": "MAJOR.MINOR",
     "rules": [
@@ -2357,6 +2357,16 @@
       { "name": "renderMenu", "type": "((view: View, props: ComposerPillProps) -> UiNode?)?", "doc": "Content for the popover the pill opens. The host owns the capsule and the popover's frame (its width, a 4 pt inset, placement, focus and dismissal); everything inside, any heading included, is yours." },
       { "name": "run", "type": "((props: ComposerPillProps) -> ())?", "doc": "Runs on a click when the pill has no menu." }
     ] },
+    { "name": "ComposerDecorationRange", "kind": "record", "rust": true, "doc": "A range of the composer's text a plugin paints, as a half-open range in UTF-16 code units of `Composer.Text()`.", "fields": [
+      { "name": "start", "type": "integer", "since": "1.24", "doc": "Where it starts." },
+      { "name": "end", "type": "integer", "since": "1.24", "doc": "Where it ends, exclusive. Empty and inverted ranges are ignored, and a range that cuts a pill grows to cover it." },
+      { "name": "kind", "type": "string", "since": "1.24", "doc": "`\"visual\"` paints it as a selection, `\"yank\"` as a yank flash, `\"search\"` as a search match in a warm highlight that keeps the text color under a selection or flash. Other values are ignored." }
+    ] },
+    { "name": "ComposerDecorations", "kind": "record", "rust": true, "doc": "What a plugin paints over the composer's text without changing its selection. Each value replaces everything the plugin painted before, and an empty one clears it.", "fields": [
+      { "name": "block", "type": "boolean?", "since": "1.24", "doc": "Draw a block over the next character. Pills use a wide bar and empty prompts keep the default caret." },
+      { "name": "underline", "type": "boolean?", "since": "1.24", "doc": "Underline the character at the caret. Takes precedence over block." },
+      { "name": "ranges", "type": "{ ComposerDecorationRange }?", "since": "1.24", "doc": "The host paints up to 1,024 ranges and ignores the rest." }
+    ] },
     { "name": "CodeBlockProps", "kind": "record", "doc": "One complete fenced code block.", "fields": [
       { "name": "code", "type": "string", "doc": "The source between the fences." },
       { "name": "language", "type": "string", "doc": "The fence's language, lowercased. Empty when it has none." },
@@ -3278,6 +3288,7 @@
       { "name": "Selection", "kind": "method", "since": "1.22", "sig": "() -> EditorSelection", "doc": "The composer's active selection range in 0-based UTF-16 code-unit offsets." },
       { "name": "SetSelection", "kind": "method", "since": "1.22", "sig": "(anchor: integer, focus: integer) -> boolean", "doc": "Sets the composer's selection range in 0-based UTF-16 code-unit offsets." },
       { "name": "RevealCaret", "kind": "method", "since": "1.22", "sig": "() -> ()", "doc": "Scrolls the composer field so the caret is visible." },
+      { "name": "SetDecorations", "kind": "method", "since": "1.24", "sig": "(decor: ComposerDecorations) -> ()", "doc": "Paints `decor` over the composer's text, such as a block or underline caret and highlighted ranges. Each call replaces this plugin's previous decorations, and `{}` clears them. Editing the text or changing route clears them too. Takes effect on the next host poll." },
       { "name": "Submitted", "kind": "signal", "since": "1.22", "payload": "ComposerSubmittedEvent", "doc": "Fires non-blockingly when a prompt is submitted from the composer." }
     ] },
     { "name": "Office", "halves": ["window"], "rust": true, "platforms": ["desktop"], "doc": "Office documents laid out and drawn by the host, each on a thread of its own.", "members": [
