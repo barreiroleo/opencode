@@ -1,4 +1,5 @@
-//! Applies declarative [`spec::ComposerEditOp`] edits to the composer.
+//! Applies a plugin key handler's declarative [`spec::ComposerKeyResult`] to the composer,
+//! inside the key event that produced it.
 
 use opencode_plugin_spec as spec;
 use rune::Tx;
@@ -6,6 +7,8 @@ use session_view::composer::ComposerHost as _;
 
 use crate::App;
 use crate::plugin_host::editors::utf16_to_utf8;
+
+use super::decor::{self, Owner};
 
 pub(super) fn offset(text: &str, utf16: i64) -> usize {
     utf16_to_utf8(text, usize::try_from(utf16.max(0)).unwrap_or(usize::MAX))
@@ -99,5 +102,23 @@ pub fn replace_ranges(
 ) {
     tx.instant();
     apply_edits(app, ops, selection, tx);
+    crate::plugin_host::bump_scope(crate::plugin_host::SurfaceScope::Composer);
+}
+
+/// Applies `ops`, then `selection`, then `reveal`, then `decor`, then `action`, and tells the
+/// composer it changed. `decor` comes before `action` because a submit clears the text it
+/// describes. The caller returns `true` from the key handler whatever this does.
+pub fn apply(app: &mut App, result: &spec::ComposerKeyResult, owner: &Owner, tx: &mut Tx) {
+    tx.instant();
+    apply_edits(app, result.ops.as_deref().unwrap_or_default(), result.selection.as_ref(), tx);
+    if result.reveal == Some(true) {
+        tx.scroll_into_view("prompt");
+    }
+    if let Some(d) = result.decor.as_ref() {
+        decor::set(app, owner, d, tx);
+    }
+    if let Some(action) = result.action.as_deref() {
+        super::action::run(app, action, tx);
+    }
     crate::plugin_host::bump_scope(crate::plugin_host::SurfaceScope::Composer);
 }

@@ -90,6 +90,7 @@ What a plugin half's setup function receives.
 | `AddMcpTool` | `(spec: McpToolSpec) => Contribution` | Adds a tool to the app's client MCP server. |
 | `AddWindow` | `(spec: WindowSpec) => Contribution` | Adds a floating or auxiliary Rune window, opened and managed through the `Windows` service. |
 | `AddMentionProvider` | `(spec: MentionProviderSpec) => Contribution` | Adds a custom `@` mention provider to the composer. |
+| `AddComposerKeyHandler` | `(spec: ComposerKeyHandlerSpec) => Contribution` | Adds a handler that can consume composer keys and control the selection. |
 | `Disposing` | `Signal<[DisposeReason]>` | Fires as the half goes away with the reason (`"quit"`, `"reload"`, `"disable"`, or `"window-close"`). Existing 0-argument listeners ignore the argument. The host disconnects every connection afterwards. |
 | `FocusChanged` | `Signal<[boolean]>` | Fires as the window gains or loses focus. |
 
@@ -136,6 +137,7 @@ Every `Add*` method returns a handle the host withdraws with the plugin half. Ca
 | `mcpTool` | `AddMcpTool` | window, app | [`McpToolSpec`](#mcptoolspec) | McpTool |
 | `window` | `AddWindow` | window | [`WindowSpec`](#windowspec) | — Since 1.14. |
 | `mentionProvider` | `AddMentionProvider` | window | [`MentionProviderSpec`](#mentionproviderspec) | — Since 1.22. |
+| `composerKeyHandler` | `AddComposerKeyHandler` | window | [`ComposerKeyHandlerSpec`](#composerkeyhandlerspec) | — Since 1.24. |
 
 ## Services
 
@@ -552,8 +554,8 @@ The active session's or draft's composer. Halves: window.
 | `.RevealCaret` | `() => void` | Scrolls the composer field so the caret is visible. Since 1.22. |
 | `.UndoDepth` | `() => number` | How many steps the composer's undo history holds. Since 1.24. |
 | `.Pills` | `() => ComposerPill[]` | The pills in `Composer.Text()`, in order, with UTF-16 offsets. Since 1.24. |
-| `.ReplaceRanges` | `(ops: ComposerEditOp[], selection?: ComposerKeySelection) => boolean` | Applies edit ops outside a key event: consecutive `replace` ops form one undo step, `undo` and `redo` step the history, a range that cuts a pill covers it, and `selection` is set afterwards. Like the other editing methods it takes effect on the next host poll. Returns false when no composer is active. Since 1.24. |
-| `.SetDecorations` | `(decor: ComposerDecorations) => void` | Paints `decor` over the composer's text, such as a block or underline caret and highlighted ranges. Each call replaces this plugin's previous decorations, and `{}` clears them. Editing the text or changing route clears them too. Takes effect on the next host poll. Since 1.24. |
+| `.ReplaceRanges` | `(ops: ComposerEditOp[], selection?: ComposerKeySelection) => boolean` | Applies edit ops the way a key handler's result does, outside a key event: consecutive `replace` ops form one undo step, `undo` and `redo` step the history, a range that cuts a pill covers it, and `selection` is set afterwards. Like the other editing methods it takes effect on the next host poll. Returns false when no composer is active. Since 1.24. |
+| `.SetDecorations` | `(decor: ComposerDecorations) => void` | Paints `decor` over the composer's text the way a key handler's `decor` does, outside a key event, such as to end a yank flash. Offsets count in the text the previous composer edits leave. Like the other editing methods it takes effect on the next host poll. Since 1.24. |
 | `.Submitted` | `Signal<[ComposerSubmittedEvent]>` | Fires non-blockingly when a prompt is submitted from the composer. Since 1.22. |
 
 ### Office
@@ -4833,13 +4835,31 @@ Custom `@` mention provider registered with `ctx.AddMentionProvider`.
 | `prefix` | `string \| undefined` | Optional trigger prefix (e.g. `"pr:"`). Since 1.22. |
 | `query` | `(text: string, context: MentionProviderContext) => MentionItem[]` | Synchronous callback returning matching items. Combined output is capped at 32 items aggregate across all providers, with a 500 ms inter-callback time budget and a 500 ms context-keyed TTL cache. Since 1.22. |
 
-### ComposerEditOp
+### ComposerKeyEvent
 
-One edit op for `Composer.ReplaceRanges`.
+A key pressed in the composer, passed to `ComposerKeyHandlerSpec.onKey`.
 
 | Field | Type | Description |
 |---|---|---|
-| `kind` | `string` | `"replace"`, `"undo"` or `"redo"`. Others are ignored. `undo` and `redo` each step the composer's history once, outside the undo group of the `replace` ops around them, and ignore `start`, `stop` and `text`. After them the selection is the one the history restores unless `selection` is given. A `replace` range that cuts a pill grows to cover the whole pill. Since 1.24. |
+| `key` | `string` | The key's name (`"a"`, `"Escape"`, `"Enter"`, `"ArrowLeft"`), as in `ui.surface` key events. Since 1.24. |
+| `text` | `string \| undefined` | The text the key types, when it types any. Since 1.24. |
+| `shift` | `boolean` | Shift is held. Since 1.24. |
+| `ctrl` | `boolean` | Control is held. Since 1.24. |
+| `alt` | `boolean` | Alt (Option) is held. Since 1.24. |
+| `meta` | `boolean` | The logo key (Windows, Super) is held. Since 1.24. |
+| `mod` | `boolean` | The platform's command modifier is held (Command on macOS, Control elsewhere). Since 1.24. |
+| `repeat` | `boolean` | The key is auto-repeating. Since 1.24. |
+| `popoverOpen` | `boolean` | A suggestion list, the prompt-history list or a picker is open, so the host uses the arrow keys, Tab and Enter itself. Since 1.24. |
+| `anchor` | `number` | The fixed end of the selection, in UTF-16 code units of `Composer.Text()`. Equals `focus` when the selection is collapsed. Since 1.24. |
+| `focus` | `number` | The caret end of the selection, in UTF-16 code units. It sits before `anchor` when the selection was made backwards. Since 1.24. |
+
+### ComposerEditOp
+
+One edit in a `ComposerKeyResult`.
+
+| Field | Type | Description |
+|---|---|---|
+| `kind` | `string` | `"replace"`, `"undo"` or `"redo"`. Others are ignored. `undo` and `redo` each step the composer's history once, outside the undo group of the `replace` ops around them, and ignore `start`, `stop` and `text`. After them the selection is the one the history restores unless the result gives `selection`. A `replace` range that cuts a pill grows to cover the whole pill. Since 1.24. |
 | `start` | `number \| undefined` | Required for `replace`. Start of the replaced range, in UTF-16 code units, counted in the text left by the previous edit. Since 1.24. |
 | `stop` | `number \| undefined` | Required for `replace`. End of the replaced range, in UTF-16 code units. Since 1.24. |
 | `text` | `string \| undefined` | Required for `replace`. What takes the range's place (may be empty). Since 1.24. |
@@ -4862,6 +4882,49 @@ A selection in UTF-16 code units.
 |---|---|---|
 | `anchor` | `number` | Where the selection starts. Since 1.24. |
 | `focus` | `number` | Where the caret sits. Since 1.24. |
+
+### ComposerDecorationRange
+
+A range of the composer's text a plugin paints, as a half-open range in UTF-16 code units of `Composer.Text()`.
+
+| Field | Type | Description |
+|---|---|---|
+| `start` | `number` | Where it starts. Since 1.24. |
+| `end` | `number` | Where it ends, exclusive. Empty and inverted ranges are ignored, and a range that cuts a pill grows to cover it. Since 1.24. |
+| `kind` | `string` | `"visual"` paints it as a selection, `"yank"` as a yank flash, `"search"` as a search match in a warm highlight that keeps the text color under a selection or flash. Other values are ignored. Since 1.24. |
+
+### ComposerDecorations
+
+What a plugin paints over the composer's text without changing its selection. Each value replaces everything the plugin painted before, and an empty one clears it.
+
+| Field | Type | Description |
+|---|---|---|
+| `block` | `boolean \| undefined` | Draw a block over the next character. Pills use a wide bar and empty prompts keep the default caret. Since 1.24. |
+| `underline` | `boolean \| undefined` | Underline the character at the caret. Takes precedence over block. Since 1.24. |
+| `ranges` | `ComposerDecorationRange[] \| undefined` | The host paints up to 1,024 ranges and ignores the rest. Since 1.24. |
+
+### ComposerKeyResult
+
+What `ComposerKeyHandlerSpec.onKey` returns to take a key.
+
+| Field | Type | Description |
+|---|---|---|
+| `consume` | `boolean` | `true` takes the key, so the host does nothing else with it. Anything else lets the key through untouched. Since 1.24. |
+| `ops` | `ComposerEditOp[] \| undefined` | Edits applied in order. Consecutive `replace` ops form one undo step. Since 1.24. |
+| `selection` | `ComposerKeySelection \| undefined` | The selection after the edits. Since 1.24. |
+| `reveal` | `boolean \| undefined` | Scroll the caret into view. Since 1.24. |
+| `action` | `string \| undefined` | A host action run after the edits, the selection and `reveal`, in the same key event: `"submit"` (what Enter does, ignored while the key repeats), `"historyPrev"` and `"historyNext"` (what ArrowUp and ArrowDown do over an empty prompt or a recalled one), `"newline"` (what Shift+Enter does), `"suggestNext"`, `"suggestPrev"` and `"suggestAccept"` (Down, Up and Tab in an open suggestion list, doing nothing when none is open). Any other value, or one that does not apply now, is ignored. Since 1.24. |
+| `decor` | `ComposerDecorations \| undefined` | What to paint over the composer's text, applied after the edits and the selection, in the text they leave. Omitted leaves the plugin's decorations as they are and `{}` clears them. Any change to the text and a route change clear them, and they are hidden while an IME is composing. Takes effect only with `consume: true`. Since 1.24. |
+
+### ComposerKeyHandlerSpec
+
+A key handler registered with `ctx.AddComposerKeyHandler`.
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | `string` | Its id within the plugin. Since 1.24. |
+| `order` | `number \| undefined` | Handlers run in ascending order, ties by plugin id. Defaults to 0. Since 1.24. |
+| `onKey` | `(event: ComposerKeyEvent) => ComposerKeyResult \| boolean \| null \| undefined` | Runs synchronously after overlay and loading guards. IME composition and pending key sequences bypass this handler. Return `true` or a result with `consume: true` to take the key; return `false` or nothing to let it through. A throw, a Promise or any other value lets it through and applies nothing. Since 1.24. |
 
 ### TitlebarItemSpec
 
@@ -4919,26 +4982,6 @@ A pill in the row above a session's composer. Desktop's plugin API calls it `Com
 | `show` | `(props: ComposerPillProps) => ComposerPillView \| null \| undefined` | What it shows above this session's composer, or `null \| undefined` for nothing. Must be synchronous. |
 | `renderMenu` | `((view: View, props: ComposerPillProps) => UiNode \| null \| undefined) \| undefined` | Content for the popover the pill opens. The host owns the capsule and the popover's frame (its width, a 4 pt inset, placement, focus and dismissal); everything inside, any heading included, is yours. |
 | `run` | `((props: ComposerPillProps) => void) \| undefined` | Runs on a click when the pill has no menu. |
-
-### ComposerDecorationRange
-
-A range of the composer's text a plugin paints, as a half-open range in UTF-16 code units of `Composer.Text()`.
-
-| Field | Type | Description |
-|---|---|---|
-| `start` | `number` | Where it starts. Since 1.24. |
-| `end` | `number` | Where it ends, exclusive. Empty and inverted ranges are ignored, and a range that cuts a pill grows to cover it. Since 1.24. |
-| `kind` | `string` | `"visual"` paints it as a selection, `"yank"` as a yank flash, `"search"` as a search match in a warm highlight that keeps the text color under a selection or flash. Other values are ignored. Since 1.24. |
-
-### ComposerDecorations
-
-What a plugin paints over the composer's text without changing its selection. Each value replaces everything the plugin painted before, and an empty one clears it.
-
-| Field | Type | Description |
-|---|---|---|
-| `block` | `boolean \| undefined` | Draw a block over the next character. Pills use a wide bar and empty prompts keep the default caret. Since 1.24. |
-| `underline` | `boolean \| undefined` | Underline the character at the caret. Takes precedence over block. Since 1.24. |
-| `ranges` | `ComposerDecorationRange[] \| undefined` | The host paints up to 1,024 ranges and ignores the rest. Since 1.24. |
 
 ### CodeBlockProps
 

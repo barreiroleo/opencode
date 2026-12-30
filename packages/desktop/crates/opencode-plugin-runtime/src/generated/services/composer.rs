@@ -124,9 +124,9 @@ pub trait Service: 'static {
     fn undo_depth(&self, ctx: &mut HostCtx<'_>) -> JsResult<i64>;
     /// The pills in `Composer.Text()`, in order, with UTF-16 offsets.
     fn pills(&self, ctx: &mut HostCtx<'_>) -> JsResult<Encoded<Vec<spec::ComposerPill>>>;
-    /// Applies edit ops outside a key event: consecutive `replace` ops form one undo step, `undo` and `redo` step the history, a range that cuts a pill covers it, and `selection` is set afterwards. Like the other editing methods it takes effect on the next host poll. Returns false when no composer is active.
+    /// Applies edit ops the way a key handler's result does, outside a key event: consecutive `replace` ops form one undo step, `undo` and `redo` step the history, a range that cuts a pill covers it, and `selection` is set afterwards. Like the other editing methods it takes effect on the next host poll. Returns false when no composer is active.
     fn replace_ranges(&self, ctx: &mut HostCtx<'_>, ops: Vec<spec::ComposerEditOp>, selection: Option<spec::ComposerKeySelection>) -> JsResult<bool>;
-    /// Paints `decor` over the composer's text, such as a block or underline caret and highlighted ranges. Each call replaces this plugin's previous decorations, and `{}` clears them. Editing the text or changing route clears them too. Takes effect on the next host poll.
+    /// Paints `decor` over the composer's text the way a key handler's `decor` does, outside a key event, such as to end a yank flash. Offsets count in the text the previous composer edits leave. Like the other editing methods it takes effect on the next host poll.
     fn set_decorations(&self, ctx: &mut HostCtx<'_>, decor: spec::ComposerDecorations) -> JsResult<()>;
 }
 

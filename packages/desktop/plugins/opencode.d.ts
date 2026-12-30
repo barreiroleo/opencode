@@ -10100,10 +10100,69 @@ interface MentionProviderSpec {
     query: (text: string, context: MentionProviderContext) => MentionItem[];
 }
 
-/** One edit op for `Composer.ReplaceRanges`. */
+/** A key pressed in the composer, passed to `ComposerKeyHandlerSpec.onKey`. */
+interface ComposerKeyEvent {
+    /**
+     * The key's name (`"a"`, `"Escape"`, `"Enter"`, `"ArrowLeft"`), as in `ui.surface` key events.
+     * @since 1.24
+     */
+    key: string;
+    /**
+     * The text the key types, when it types any.
+     * @since 1.24
+     */
+    text?: string;
+    /**
+     * Shift is held.
+     * @since 1.24
+     */
+    shift: boolean;
+    /**
+     * Control is held.
+     * @since 1.24
+     */
+    ctrl: boolean;
+    /**
+     * Alt (Option) is held.
+     * @since 1.24
+     */
+    alt: boolean;
+    /**
+     * The logo key (Windows, Super) is held.
+     * @since 1.24
+     */
+    meta: boolean;
+    /**
+     * The platform's command modifier is held (Command on macOS, Control elsewhere).
+     * @since 1.24
+     */
+    mod: boolean;
+    /**
+     * The key is auto-repeating.
+     * @since 1.24
+     */
+    repeat: boolean;
+    /**
+     * A suggestion list, the prompt-history list or a picker is open, so the host uses the arrow keys, Tab and Enter itself.
+     * @since 1.24
+     */
+    popoverOpen: boolean;
+    /**
+     * The fixed end of the selection, in UTF-16 code units of `Composer.Text()`. Equals `focus` when the selection is collapsed.
+     * @since 1.24
+     */
+    anchor: number;
+    /**
+     * The caret end of the selection, in UTF-16 code units. It sits before `anchor` when the selection was made backwards.
+     * @since 1.24
+     */
+    focus: number;
+}
+
+/** One edit in a `ComposerKeyResult`. */
 interface ComposerEditOp {
     /**
-     * `"replace"`, `"undo"` or `"redo"`. Others are ignored. `undo` and `redo` each step the composer's history once, outside the undo group of the `replace` ops around them, and ignore `start`, `stop` and `text`. After them the selection is the one the history restores unless `selection` is given. A `replace` range that cuts a pill grows to cover the whole pill.
+     * `"replace"`, `"undo"` or `"redo"`. Others are ignored. `undo` and `redo` each step the composer's history once, outside the undo group of the `replace` ops around them, and ignore `start`, `stop` and `text`. After them the selection is the one the history restores unless the result gives `selection`. A `replace` range that cuts a pill grows to cover the whole pill.
      * @since 1.24
      */
     kind: string;
@@ -10155,6 +10214,97 @@ interface ComposerKeySelection {
      * @since 1.24
      */
     focus: number;
+}
+
+/** A range of the composer's text a plugin paints, as a half-open range in UTF-16 code units of `Composer.Text()`. */
+interface ComposerDecorationRange {
+    /**
+     * Where it starts.
+     * @since 1.24
+     */
+    start: number;
+    /**
+     * Where it ends, exclusive. Empty and inverted ranges are ignored, and a range that cuts a pill grows to cover it.
+     * @since 1.24
+     */
+    end: number;
+    /**
+     * `"visual"` paints it as a selection, `"yank"` as a yank flash, `"search"` as a search match in a warm highlight that keeps the text color under a selection or flash. Other values are ignored.
+     * @since 1.24
+     */
+    kind: string;
+}
+
+/** What a plugin paints over the composer's text without changing its selection. Each value replaces everything the plugin painted before, and an empty one clears it. */
+interface ComposerDecorations {
+    /**
+     * Draw a block over the next character. Pills use a wide bar and empty prompts keep the default caret.
+     * @since 1.24
+     */
+    block?: boolean;
+    /**
+     * Underline the character at the caret. Takes precedence over block.
+     * @since 1.24
+     */
+    underline?: boolean;
+    /**
+     * The host paints up to 1,024 ranges and ignores the rest.
+     * @since 1.24
+     */
+    ranges?: ComposerDecorationRange[];
+}
+
+/** What `ComposerKeyHandlerSpec.onKey` returns to take a key. */
+interface ComposerKeyResult {
+    /**
+     * `true` takes the key, so the host does nothing else with it. Anything else lets the key through untouched.
+     * @since 1.24
+     */
+    consume: boolean;
+    /**
+     * Edits applied in order. Consecutive `replace` ops form one undo step.
+     * @since 1.24
+     */
+    ops?: ComposerEditOp[];
+    /**
+     * The selection after the edits.
+     * @since 1.24
+     */
+    selection?: ComposerKeySelection;
+    /**
+     * Scroll the caret into view.
+     * @since 1.24
+     */
+    reveal?: boolean;
+    /**
+     * A host action run after the edits, the selection and `reveal`, in the same key event: `"submit"` (what Enter does, ignored while the key repeats), `"historyPrev"` and `"historyNext"` (what ArrowUp and ArrowDown do over an empty prompt or a recalled one), `"newline"` (what Shift+Enter does), `"suggestNext"`, `"suggestPrev"` and `"suggestAccept"` (Down, Up and Tab in an open suggestion list, doing nothing when none is open). Any other value, or one that does not apply now, is ignored.
+     * @since 1.24
+     */
+    action?: string;
+    /**
+     * What to paint over the composer's text, applied after the edits and the selection, in the text they leave. Omitted leaves the plugin's decorations as they are and `{}` clears them. Any change to the text and a route change clear them, and they are hidden while an IME is composing. Takes effect only with `consume: true`.
+     * @since 1.24
+     */
+    decor?: ComposerDecorations;
+}
+
+/** A key handler registered with `ctx.AddComposerKeyHandler`. */
+interface ComposerKeyHandlerSpec {
+    /**
+     * Its id within the plugin.
+     * @since 1.24
+     */
+    id: string;
+    /**
+     * Handlers run in ascending order, ties by plugin id. Defaults to 0.
+     * @since 1.24
+     */
+    order?: number;
+    /**
+     * Runs synchronously after overlay and loading guards. IME composition and pending key sequences bypass this handler. Return `true` or a result with `consume: true` to take the key; return `false` or nothing to let it through. A throw, a Promise or any other value lets it through and applies nothing.
+     * @since 1.24
+     */
+    onKey: (event: ComposerKeyEvent) => ComposerKeyResult | boolean | null | undefined;
 }
 
 /** A pill at the titlebar's end. Desktop's plugin API calls it `TitlebarItem`. */
@@ -10222,44 +10372,6 @@ interface ComposerPillSpec {
     renderMenu?: (view: View, props: ComposerPillProps) => UiNode | null | undefined;
     /** Runs on a click when the pill has no menu. */
     run?: (props: ComposerPillProps) => void;
-}
-
-/** A range of the composer's text a plugin paints, as a half-open range in UTF-16 code units of `Composer.Text()`. */
-interface ComposerDecorationRange {
-    /**
-     * Where it starts.
-     * @since 1.24
-     */
-    start: number;
-    /**
-     * Where it ends, exclusive. Empty and inverted ranges are ignored, and a range that cuts a pill grows to cover it.
-     * @since 1.24
-     */
-    end: number;
-    /**
-     * `"visual"` paints it as a selection, `"yank"` as a yank flash, `"search"` as a search match in a warm highlight that keeps the text color under a selection or flash. Other values are ignored.
-     * @since 1.24
-     */
-    kind: string;
-}
-
-/** What a plugin paints over the composer's text without changing its selection. Each value replaces everything the plugin painted before, and an empty one clears it. */
-interface ComposerDecorations {
-    /**
-     * Draw a block over the next character. Pills use a wide bar and empty prompts keep the default caret.
-     * @since 1.24
-     */
-    block?: boolean;
-    /**
-     * Underline the character at the caret. Takes precedence over block.
-     * @since 1.24
-     */
-    underline?: boolean;
-    /**
-     * The host paints up to 1,024 ranges and ignores the rest.
-     * @since 1.24
-     */
-    ranges?: ComposerDecorationRange[];
 }
 
 /** One complete fenced code block. */
@@ -13254,12 +13366,12 @@ interface ComposerService {
      */
     Pills(): ComposerPill[];
     /**
-     * Applies edit ops outside a key event: consecutive `replace` ops form one undo step, `undo` and `redo` step the history, a range that cuts a pill covers it, and `selection` is set afterwards. Like the other editing methods it takes effect on the next host poll. Returns false when no composer is active.
+     * Applies edit ops the way a key handler's result does, outside a key event: consecutive `replace` ops form one undo step, `undo` and `redo` step the history, a range that cuts a pill covers it, and `selection` is set afterwards. Like the other editing methods it takes effect on the next host poll. Returns false when no composer is active.
      * @since 1.24
      */
     ReplaceRanges(ops: ComposerEditOp[], selection?: ComposerKeySelection): boolean;
     /**
-     * Paints `decor` over the composer's text, such as a block or underline caret and highlighted ranges. Each call replaces this plugin's previous decorations, and `{}` clears them. Editing the text or changing route clears them too. Takes effect on the next host poll.
+     * Paints `decor` over the composer's text the way a key handler's `decor` does, outside a key event, such as to end a yank flash. Offsets count in the text the previous composer edits leave. Like the other editing methods it takes effect on the next host poll.
      * @since 1.24
      */
     SetDecorations(decor: ComposerDecorations): void;
@@ -14122,6 +14234,11 @@ interface WindowContext<TOptions = Record<string, unknown>> {
      * @since 1.22
      */
     AddMentionProvider(spec: MentionProviderSpec): Contribution;
+    /**
+     * Adds a handler that can consume composer keys and control the selection.
+     * @since 1.24
+     */
+    AddComposerKeyHandler(spec: ComposerKeyHandlerSpec): Contribution;
     /** Fires as the half goes away with the reason (`"quit"`, `"reload"`, `"disable"`, or `"window-close"`). Existing 0-argument listeners ignore the argument. The host disconnects every connection afterwards. */
     readonly Disposing: Signal<[DisposeReason]>;
     /** Fires as the window gains or loses focus. */

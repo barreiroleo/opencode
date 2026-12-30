@@ -1,6 +1,6 @@
-//! Plugin composer decorations (`Composer.SetDecorations`): a block or underline caret and
-//! highlighted ranges painted over the prompt's text. Paint only, so the text and the selection
-//! are never touched.
+//! Plugin composer decorations (`ComposerKeyResult.decor`, `Composer.SetDecorations`): a block
+//! caret and highlighted ranges painted over the prompt's text. Paint only, so the text and the
+//! selection are never touched.
 //!
 //! Each plugin owns one entry that every call replaces. An entry belongs to the route and the
 //! exact text it was set for, so it never paints over other text. Edits and route changes drop
@@ -14,8 +14,8 @@ use opencode_plugin_spec as spec;
 use rune::Tx;
 use session_view::composer::{Decor, DecorKind};
 
+use super::edit::{cover_pills, offset};
 use crate::App;
-use crate::plugin_host::editors::utf16_to_utf8;
 use crate::plugin_host::services::composer_state::{current_route_key, route_key_matches};
 
 /// More ranges than a plugin can need (one per line of a block selection). The rest are dropped.
@@ -91,22 +91,6 @@ impl DecorStore {
 
 /// Kernel-registered slot storing per-plugin composer decorations.
 pub(crate) static COMPOSER_DECOR: Slot<DecorStore> = Slot::new();
-
-fn offset(text: &str, utf16: i64) -> usize {
-    utf16_to_utf8(text, usize::try_from(utf16.max(0)).unwrap_or(usize::MAX))
-}
-
-/// Grows `a..b` to cover every pill it cuts into.
-fn cover_pills(edit: &rune::TextEdit, mut a: usize, mut b: usize) -> (usize, usize) {
-    for (r, _) in edit.pills() {
-        let cuts = (r.start < b && a < r.end) || (a == b && r.start < a && a < r.end);
-        if cuts {
-            a = a.min(r.start);
-            b = b.max(r.end);
-        }
-    }
-    (a, b)
-}
 
 fn text_stamp(text: &str) -> u64 {
     let mut h = rustc_hash::FxHasher::default();

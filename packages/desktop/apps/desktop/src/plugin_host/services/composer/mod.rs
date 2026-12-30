@@ -1,7 +1,9 @@
-//! Plugin composer services.
+//! Plugin composer key handlers and the edits they return.
 
+mod action;
 pub(crate) mod decor;
 pub(crate) mod edit;
+pub mod keys;
 
 pub(crate) fn matches_server(origin: Option<&str>, app: &crate::App) -> bool {
     let Some(origin) = origin else { return true };
