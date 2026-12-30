@@ -55,6 +55,9 @@ pub const KEY_SET_AGENT: Key = Key::new("SetAgent");
 pub const KEY_SELECTION: Key = Key::new("Selection");
 pub const KEY_SET_SELECTION: Key = Key::new("SetSelection");
 pub const KEY_REVEAL_CARET: Key = Key::new("RevealCaret");
+pub const KEY_UNDO_DEPTH: Key = Key::new("UndoDepth");
+pub const KEY_PILLS: Key = Key::new("Pills");
+pub const KEY_REPLACE_RANGES: Key = Key::new("ReplaceRanges");
 
 /// Typed host implementation trait for `Composer`.
 pub trait Service: 'static {
@@ -116,6 +119,12 @@ pub trait Service: 'static {
     fn set_selection(&self, ctx: &mut HostCtx<'_>, anchor: i64, focus: i64) -> JsResult<bool>;
     /// Scrolls the composer field so the caret is visible.
     fn reveal_caret(&self, ctx: &mut HostCtx<'_>) -> JsResult<()>;
+    /// How many steps the composer's undo history holds.
+    fn undo_depth(&self, ctx: &mut HostCtx<'_>) -> JsResult<i64>;
+    /// The pills in `Composer.Text()`, in order, with UTF-16 offsets.
+    fn pills(&self, ctx: &mut HostCtx<'_>) -> JsResult<Encoded<Vec<spec::ComposerPill>>>;
+    /// Applies edit ops outside a key event: consecutive `replace` ops form one undo step, `undo` and `redo` step the history, a range that cuts a pill covers it, and `selection` is set afterwards. Like the other editing methods it takes effect on the next host poll. Returns false when no composer is active.
+    fn replace_ranges(&self, ctx: &mut HostCtx<'_>, ops: Vec<spec::ComposerEditOp>, selection: Option<spec::ComposerKeySelection>) -> JsResult<bool>;
 }
 
 /// Registers all `Composer` methods on `obj` using static keys after checking `half`.
@@ -253,8 +262,22 @@ pub fn register<S: Service>(ctx: &mut HostCtx<'_>, obj: Val, half: spec::Half, s
         let p1 = arg_i64(args, 1)?;
         Ok(svc_27.set_selection(ctx, p0, p1)?.encode_val(ctx))
     });
+    let svc_28 = Rc::clone(&svc);
     method(ctx, obj, KEY_REVEAL_CARET.as_str(), move |ctx, _args| {
-        Ok(svc.reveal_caret(ctx)?.encode_val(ctx))
+        Ok(svc_28.reveal_caret(ctx)?.encode_val(ctx))
+    });
+    let svc_29 = Rc::clone(&svc);
+    method(ctx, obj, KEY_UNDO_DEPTH.as_str(), move |ctx, _args| {
+        Ok(svc_29.undo_depth(ctx)?.encode_val(ctx))
+    });
+    let svc_30 = Rc::clone(&svc);
+    method(ctx, obj, KEY_PILLS.as_str(), move |ctx, _args| {
+        Ok(svc_30.pills(ctx)?.into_val(ctx))
+    });
+    method(ctx, obj, KEY_REPLACE_RANGES.as_str(), move |ctx, args| {
+        let p0 = arg_record_vec::<spec::ComposerEditOp>(ctx, args, 0, "ComposerEditOp")?;
+        let p1 = arg_opt_record::<spec::ComposerKeySelection>(ctx, args, 1, "ComposerKeySelection")?;
+        Ok(svc.replace_ranges(ctx, p0, p1)?.encode_val(ctx))
     });
     Ok(())
 }

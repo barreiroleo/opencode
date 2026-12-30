@@ -17,6 +17,19 @@ fn composer_editable(s: &App) -> bool {
     s.has_composer() && !s.settings_open()
 }
 
+fn origin_matches_key(origin: &str, key: &opencode_kit::servers::ServerKey) -> bool {
+    let norm = origin.trim_end_matches('/');
+    if key.is_sidecar() {
+        crate::servers::runtime::own_server().is_some_and(|s| s.base.trim_end_matches('/') == norm)
+    } else {
+        key.as_str().trim_end_matches('/') == norm
+    }
+}
+
+fn origin_matches_app(origin: Option<&str>, app: &App) -> bool {
+    origin.is_none_or(|o| origin_matches_key(o, crate::servers::runtime::active(app)))
+}
+
 fn focus_composer(s: &mut App, tx: &mut Tx) {
     if !composer_editable(s) {
         return;
@@ -41,6 +54,24 @@ fn composer_later(what: &str, f: impl FnOnce(&mut App, &mut Tx) + Send + 'static
             }
         }));
         Ok(())
+    })
+}
+
+fn plugin_composer_later(vmx: &Vmx, what: &str, f: impl FnOnce(&mut App, &mut Tx) + Send + 'static) -> JsResult<()> {
+    let route = with_app(what, |app| Ok(composer_state::current_route_key(app)))?;
+    let origin = vmx.half.server.clone();
+    let plugin = vmx.half.id.to_string();
+    let vm = vmx.vm.get();
+    composer_later(what, move |app, tx| {
+        if !origin_matches_app(origin.as_deref(), app) || !composer_state::route_key_matches(app, &route) {
+            return;
+        }
+        let live = rune::Tracked::untracked(&app.plugins).running().any(|(_, p)| {
+            p.manifest.id.as_str() == plugin && p.half.adopted_vm.get() == Some(vm)
+        });
+        if live {
+            f(app, tx);
+        }
     })
 }
 
@@ -71,6 +102,21 @@ struct ComposerServiceHost {
 }
 
 impl ComposerServiceHost {
+    fn same_origin(&self, app: &App) -> bool {
+        origin_matches_app(self.vmx.half.server.as_deref(), app)
+    }
+
+    fn check_origin(&self, what: &str) -> JsResult<()> {
+        let Some(origin) = self.vmx.half.server.as_deref() else { return Ok(()); };
+        let ok = cx::with_app(|app| origin_matches_app(Some(origin), app)).unwrap_or(false);
+        if !ok {
+            return Err(opencode_plugin_runtime::js::JsError::runtime(format!(
+                "{what}: remote plugin cannot access another server"
+            )));
+        }
+        Ok(())
+    }
+
     fn attach_new(&self, what: &str, empty: bool, make: impl FnOnce(String) -> Request) -> JsResult<Option<String>> {
         if empty {
             return Ok(None);
@@ -456,6 +502,50 @@ impl binding::Service for ComposerServiceHost {
                 tx.instant();
                 crate::plugin_host::bump_scope(crate::plugin_host::SurfaceScope::Composer);
             }
+        })?;
+        Ok(true)
+    }
+
+    fn undo_depth(&self, _ctx: &mut HostCtx<'_>) -> JsResult<i64> {
+        cx::read(Dep::ComposerText);
+        with_app("Composer.UndoDepth", |app| {
+            if !self.same_origin(app) { return Ok(0); }
+            let depth = rune::Tracked::untracked(&app.composer).history_len().0;
+            Ok(i64::try_from(depth).unwrap_or(i64::MAX))
+        })
+    }
+
+    fn pills(&self, _ctx: &mut HostCtx<'_>) -> JsResult<Encoded<Vec<spec::ComposerPill>>> {
+        cx::read(Dep::ComposerText);
+        with_app("Composer.Pills", |app| {
+            if !self.same_origin(app) { return Ok(Vec::new().into()); }
+            let text = &app.composer.text;
+            let pills: Vec<spec::ComposerPill> = app
+                .composer
+                .pills()
+                .map(|(r, id)| spec::ComposerPill {
+                    start: crate::plugin_host::editors::utf8_to_utf16(text, r.start) as f64,
+                    stop: crate::plugin_host::editors::utf8_to_utf16(text, r.end) as f64,
+                    id: id.to_string(),
+                })
+                .collect();
+            Ok(pills.into())
+        })
+    }
+
+    fn replace_ranges(
+        &self,
+        _ctx: &mut HostCtx<'_>,
+        ops: Vec<spec::ComposerEditOp>,
+        selection: Option<spec::ComposerKeySelection>,
+    ) -> JsResult<bool> {
+        self.check_origin("Composer.ReplaceRanges")?;
+        let active = with_app("Composer.ReplaceRanges", |app| Ok(composer_editable(app)))?;
+        if !active {
+            return Ok(false);
+        }
+        plugin_composer_later(&self.vmx, "Composer.ReplaceRanges", move |s, tx| {
+            crate::plugin_host::services::composer::edit::replace_ranges(s, &ops, selection.as_ref(), tx);
         })?;
         Ok(true)
     }
