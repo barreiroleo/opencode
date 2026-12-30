@@ -6,6 +6,9 @@
 // The app pointer a binding reads is set and cleared around each entry; each block says why.
 #![allow(unsafe_code)]
 
+#[path = "key_writes.rs"]
+pub(crate) mod key_writes;
+
 use std::cell::{Cell, RefCell};
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
@@ -31,6 +34,7 @@ pub fn enter<R>(app: &App, f: impl FnOnce() -> R) -> R {
             crate::plugin_host::note_vm_entry();
         }
     }
+    let _writes = key_writes::suspend();
     let _restore = Restore(APP.replace(std::ptr::from_ref(app)));
     f()
 }

@@ -1,4 +1,4 @@
-// OpenCode plugin contract 1.23: TypeScript ambient declarations for Psychoscript JS plugins.
+// OpenCode plugin contract 1.24: TypeScript ambient declarations for Psychoscript JS plugins.
 // Generated from crates/opencode-plugin-spec/contract.json by `cargo run -p opencode-plugin-spec -- --write`. Do not edit.
 // Type-check plugins with `tsc --noEmit -p plugins/tsconfig.json`.
 
@@ -10100,6 +10100,103 @@ interface MentionProviderSpec {
     query: (text: string, context: MentionProviderContext) => MentionItem[];
 }
 
+/** A key pressed in the composer, passed to `ComposerKeyHandlerSpec.onKey`. */
+interface ComposerKeyEvent {
+    /**
+     * The key's name (`"a"`, `"Escape"`, `"Enter"`, `"ArrowLeft"`), as in `ui.surface` key events.
+     * @since 1.24
+     */
+    key: string;
+    /**
+     * The text the key types, when it types any.
+     * @since 1.24
+     */
+    text?: string;
+    /**
+     * Shift is held.
+     * @since 1.24
+     */
+    shift: boolean;
+    /**
+     * Control is held.
+     * @since 1.24
+     */
+    ctrl: boolean;
+    /**
+     * Alt (Option) is held.
+     * @since 1.24
+     */
+    alt: boolean;
+    /**
+     * The logo key (Windows, Super) is held.
+     * @since 1.24
+     */
+    meta: boolean;
+    /**
+     * The platform's command modifier is held (Command on macOS, Control elsewhere).
+     * @since 1.24
+     */
+    mod: boolean;
+    /**
+     * The key is auto-repeating.
+     * @since 1.24
+     */
+    repeat: boolean;
+    /**
+     * True when composer writes commit in call order before the action of the handler that consumes this key.
+     * @since 1.24
+     */
+    bufferedWrites: boolean;
+    /**
+     * A suggestion list, the prompt-history list or a picker is open, so the host uses the arrow keys, Tab and Enter itself.
+     * @since 1.24
+     */
+    popoverOpen: boolean;
+    /**
+     * The fixed end of the selection, in UTF-16 code units of `Composer.Text()`. Equals `focus` when the selection is collapsed.
+     * @since 1.24
+     */
+    anchor: number;
+    /**
+     * The caret end of the selection, in UTF-16 code units. It sits before `anchor` when the selection was made backwards.
+     * @since 1.24
+     */
+    focus: number;
+}
+
+/** What `ComposerKeyHandlerSpec.onKey` returns to take a key. */
+interface ComposerKeyResult {
+    /**
+     * `true` takes the key, so the host does nothing else with it. Anything else lets the key through untouched.
+     * @since 1.24
+     */
+    consume: boolean;
+    /**
+     * A host action run after the buffered composer writes, in the same key event: `"submit"` (what Enter does, ignored while the key repeats), `"historyPrev"` and `"historyNext"` (what ArrowUp and ArrowDown do over an empty prompt or a recalled one), `"newline"` (what Shift+Enter does), `"suggestNext"`, `"suggestPrev"` and `"suggestAccept"` (Down, Up and Tab in an open suggestion list, doing nothing when none is open). Any other value, or one that does not apply now, is ignored.
+     * @since 1.24
+     */
+    action?: string;
+}
+
+/** A key handler registered with `ctx.AddComposerKeyHandler`. */
+interface ComposerKeyHandlerSpec {
+    /**
+     * Its id within the plugin.
+     * @since 1.24
+     */
+    id: string;
+    /**
+     * Handlers run in ascending order, ties by plugin id. Defaults to 0.
+     * @since 1.24
+     */
+    order?: number;
+    /**
+     * Runs synchronously after overlay and loading guards. IME composition and pending key sequences bypass this handler. Return `true` or a result with `consume: true` to take the key; return `false` or nothing to let it through. Composer edits, selections, caret reveals and decorations commit in call order only when the handler consumes the key. Reads see the original prompt. Other side effects are outside this guarantee.
+     * @since 1.24
+     */
+    onKey: (event: ComposerKeyEvent) => ComposerKeyResult | boolean | null | undefined;
+}
+
 /** A pill at the titlebar's end. Desktop's plugin API calls it `TitlebarItem`. */
 interface TitlebarItemSpec {
     /** Its id within the plugin. */
@@ -14007,6 +14104,11 @@ interface WindowContext<TOptions = Record<string, unknown>> {
      * @since 1.22
      */
     AddMentionProvider(spec: MentionProviderSpec): Contribution;
+    /**
+     * Adds a handler that can consume composer keys and control the selection.
+     * @since 1.24
+     */
+    AddComposerKeyHandler(spec: ComposerKeyHandlerSpec): Contribution;
     /** Fires as the half goes away with the reason (`"quit"`, `"reload"`, `"disable"`, or `"window-close"`). Existing 0-argument listeners ignore the argument. The host disconnects every connection afterwards. */
     readonly Disposing: Signal<[DisposeReason]>;
     /** Fires as the window gains or loses focus. */

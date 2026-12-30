@@ -1,4 +1,4 @@
-# OpenCode plugin API reference (contract 1.23)
+# OpenCode plugin API reference (contract 1.24)
 
 > Generated from crates/opencode-plugin-spec/contract.json by `cargo run -p opencode-plugin-spec -- --write`. Do not edit. For a walkthrough, read [Writing a plugin](writing-a-plugin.md).
 
@@ -6,7 +6,7 @@ Contents: [Versioning](#versioning) · [Modules and globals](#modules-and-global
 
 ## Versioning
 
-Contract versions are `MAJOR.MINOR`. This is contract `1.23`.
+Contract versions are `MAJOR.MINOR`. This is contract `1.24`.
 
 - A plugin names the contract it targets in plugin.toml: `contract = "1.0"`.
 - Minor versions (1.1, 1.2, …) only add: new optional properties on `ui.*` nodes and specs, new semantic tokens (each with a 1.0 fallback token), new services, methods, signals, contribution kinds and enum values. A plugin that targets 1.0 runs unchanged on every 1.x host.
@@ -90,6 +90,7 @@ What a plugin half's setup function receives.
 | `AddMcpTool` | `(spec: McpToolSpec) => Contribution` | Adds a tool to the app's client MCP server. |
 | `AddWindow` | `(spec: WindowSpec) => Contribution` | Adds a floating or auxiliary Rune window, opened and managed through the `Windows` service. |
 | `AddMentionProvider` | `(spec: MentionProviderSpec) => Contribution` | Adds a custom `@` mention provider to the composer. |
+| `AddComposerKeyHandler` | `(spec: ComposerKeyHandlerSpec) => Contribution` | Adds a handler that can consume composer keys and control the selection. |
 | `Disposing` | `Signal<[DisposeReason]>` | Fires as the half goes away with the reason (`"quit"`, `"reload"`, `"disable"`, or `"window-close"`). Existing 0-argument listeners ignore the argument. The host disconnects every connection afterwards. |
 | `FocusChanged` | `Signal<[boolean]>` | Fires as the window gains or loses focus. |
 
@@ -136,6 +137,7 @@ Every `Add*` method returns a handle the host withdraws with the plugin half. Ca
 | `mcpTool` | `AddMcpTool` | window, app | [`McpToolSpec`](#mcptoolspec) | McpTool |
 | `window` | `AddWindow` | window | [`WindowSpec`](#windowspec) | — Since 1.14. |
 | `mentionProvider` | `AddMentionProvider` | window | [`MentionProviderSpec`](#mentionproviderspec) | — Since 1.22. |
+| `composerKeyHandler` | `AddComposerKeyHandler` | window | [`ComposerKeyHandlerSpec`](#composerkeyhandlerspec) | — Since 1.24. |
 
 ## Services
 
@@ -4828,6 +4830,44 @@ Custom `@` mention provider registered with `ctx.AddMentionProvider`.
 | `icon` | `IconName \| undefined` | Optional icon name. Since 1.22. |
 | `prefix` | `string \| undefined` | Optional trigger prefix (e.g. `"pr:"`). Since 1.22. |
 | `query` | `(text: string, context: MentionProviderContext) => MentionItem[]` | Synchronous callback returning matching items. Combined output is capped at 32 items aggregate across all providers, with a 500 ms inter-callback time budget and a 500 ms context-keyed TTL cache. Since 1.22. |
+
+### ComposerKeyEvent
+
+A key pressed in the composer, passed to `ComposerKeyHandlerSpec.onKey`.
+
+| Field | Type | Description |
+|---|---|---|
+| `key` | `string` | The key's name (`"a"`, `"Escape"`, `"Enter"`, `"ArrowLeft"`), as in `ui.surface` key events. Since 1.24. |
+| `text` | `string \| undefined` | The text the key types, when it types any. Since 1.24. |
+| `shift` | `boolean` | Shift is held. Since 1.24. |
+| `ctrl` | `boolean` | Control is held. Since 1.24. |
+| `alt` | `boolean` | Alt (Option) is held. Since 1.24. |
+| `meta` | `boolean` | The logo key (Windows, Super) is held. Since 1.24. |
+| `mod` | `boolean` | The platform's command modifier is held (Command on macOS, Control elsewhere). Since 1.24. |
+| `repeat` | `boolean` | The key is auto-repeating. Since 1.24. |
+| `bufferedWrites` | `boolean` | True when composer writes commit in call order before the action of the handler that consumes this key. Since 1.24. |
+| `popoverOpen` | `boolean` | A suggestion list, the prompt-history list or a picker is open, so the host uses the arrow keys, Tab and Enter itself. Since 1.24. |
+| `anchor` | `number` | The fixed end of the selection, in UTF-16 code units of `Composer.Text()`. Equals `focus` when the selection is collapsed. Since 1.24. |
+| `focus` | `number` | The caret end of the selection, in UTF-16 code units. It sits before `anchor` when the selection was made backwards. Since 1.24. |
+
+### ComposerKeyResult
+
+What `ComposerKeyHandlerSpec.onKey` returns to take a key.
+
+| Field | Type | Description |
+|---|---|---|
+| `consume` | `boolean` | `true` takes the key, so the host does nothing else with it. Anything else lets the key through untouched. Since 1.24. |
+| `action` | `string \| undefined` | A host action run after the buffered composer writes, in the same key event: `"submit"` (what Enter does, ignored while the key repeats), `"historyPrev"` and `"historyNext"` (what ArrowUp and ArrowDown do over an empty prompt or a recalled one), `"newline"` (what Shift+Enter does), `"suggestNext"`, `"suggestPrev"` and `"suggestAccept"` (Down, Up and Tab in an open suggestion list, doing nothing when none is open). Any other value, or one that does not apply now, is ignored. Since 1.24. |
+
+### ComposerKeyHandlerSpec
+
+A key handler registered with `ctx.AddComposerKeyHandler`.
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | `string` | Its id within the plugin. Since 1.24. |
+| `order` | `number \| undefined` | Handlers run in ascending order, ties by plugin id. Defaults to 0. Since 1.24. |
+| `onKey` | `(event: ComposerKeyEvent) => ComposerKeyResult \| boolean \| null \| undefined` | Runs synchronously after overlay and loading guards. IME composition and pending key sequences bypass this handler. Return `true` or a result with `consume: true` to take the key; return `false` or nothing to let it through. Composer edits, selections, caret reveals and decorations commit in call order only when the handler consumes the key. Reads see the original prompt. Other side effects are outside this guarantee. Since 1.24. |
 
 ### TitlebarItemSpec
 

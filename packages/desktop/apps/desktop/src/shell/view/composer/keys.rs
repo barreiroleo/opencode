@@ -63,6 +63,11 @@ impl App {
         {
             return true;
         }
+        if !crate::key_sequence::is_pending(self)
+            && crate::plugin_host::services::composer::keys::handle(self, ev, tx)
+        {
+            return true;
+        }
         // A pending sequence owns its continuation. A fresh Return belongs to touch
         // or the highlighted suggestion before it can start a new sequence.
         let fresh_return = ev.key == Key::Enter && !crate::key_sequence::is_pending(self);
