@@ -9,7 +9,8 @@ use rune::Tx;
 use session_view::composer::ComposerHost as _;
 
 use super::super::super::cx::{self, Dep, Request};
-use super::super::super::services::{composer_state, lazy_signals, spec_half, with_app};
+use super::super::super::services::composer::decor::Owner;
+use super::super::super::services::{composer::matches_server, composer_state, lazy_signals, spec_half, with_app};
 use super::super::super::vm::Vmx;
 use crate::{App, Route};
 
@@ -41,6 +42,24 @@ fn composer_later(what: &str, f: impl FnOnce(&mut App, &mut Tx) + Send + 'static
             }
         }));
         Ok(())
+    })
+}
+
+fn composer_write(vmx: &Vmx, what: &str, f: impl FnOnce(&mut App, &mut Tx) + Send + 'static) -> JsResult<()> {
+    let route = with_app(what, |app| Ok(composer_state::current_route_key(app)))?;
+    let origin = vmx.half.server.clone();
+    let plugin = vmx.half.id.to_string();
+    let vm = vmx.vm.get();
+    composer_later(what, move |app, tx| {
+        if !composer_editable(app) || !matches_server(origin.as_deref(), app) || !composer_state::route_key_matches(app, &route) {
+            return;
+        }
+        let live = rune::Tracked::untracked(&app.plugins).running().any(|(_, p)| {
+            p.manifest.id.as_str() == plugin && p.half.adopted_vm.get() == Some(vm)
+        });
+        if live {
+            f(app, tx);
+        }
     })
 }
 
@@ -465,6 +484,13 @@ impl binding::Service for ComposerServiceHost {
             focus_composer(s, tx);
             tx.focus("prompt", false);
             tx.scroll_into_view("prompt");
+        })
+    }
+
+    fn set_decorations(&self, _ctx: &mut HostCtx<'_>, decor: spec::ComposerDecorations) -> JsResult<()> {
+        let owner = Owner { plugin: self.vmx.half.id.to_string(), vm: Some(self.vmx.vm.get()) };
+        composer_write(&self.vmx, "Composer.SetDecorations", move |s, tx| {
+            crate::plugin_host::services::composer::decor::set(s, &owner, &decor, tx);
         })
     }
 }
