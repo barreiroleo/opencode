@@ -1,6 +1,6 @@
 {
   "$comment": "The OpenCode plugin contract: the single source of truth for TypeScript plugin declarations (plugins/opencode.d.ts), plugin.toml schema, API docs and the host's Rust decoders. Edit this file, then run `cargo run -p opencode-plugin-spec -- --write`. Type strings use the canonical contract DSL; `integer` is a whole number (JS `number`), `buffer` maps to `Uint8Array`, and `*Async` methods return `Promise<T>`.",
-  "contract": "1.23",
+  "contract": "1.24",
   "versioning": {
     "format": "MAJOR.MINOR",
     "rules": [
@@ -2325,6 +2325,21 @@
       { "name": "prefix", "type": "string?", "since": "1.22", "doc": "Optional trigger prefix (e.g. `\"pr:\"`)." },
       { "name": "query", "type": "(text: string, context: MentionProviderContext) -> { MentionItem }", "since": "1.22", "doc": "Synchronous callback returning matching items. Combined output is capped at 32 items aggregate across all providers, with a 500 ms inter-callback time budget and a 500 ms context-keyed TTL cache." }
     ] },
+    { "name": "ComposerEditOp", "kind": "record", "rust": true, "doc": "One edit op for `Composer.ReplaceRanges`.", "fields": [
+      { "name": "kind", "type": "string", "since": "1.24", "doc": "`\"replace\"`, `\"undo\"` or `\"redo\"`. Others are ignored. `undo` and `redo` each step the composer's history once, outside the undo group of the `replace` ops around them, and ignore `start`, `stop` and `text`. After them the selection is the one the history restores unless `selection` is given. A `replace` range that cuts a pill grows to cover the whole pill." },
+      { "name": "start", "type": "integer?", "since": "1.24", "doc": "Required for `replace`. Start of the replaced range, in UTF-16 code units, counted in the text left by the previous edit." },
+      { "name": "stop", "type": "integer?", "since": "1.24", "doc": "Required for `replace`. End of the replaced range, in UTF-16 code units." },
+      { "name": "text", "type": "string?", "since": "1.24", "doc": "Required for `replace`. What takes the range's place (may be empty)." }
+    ] },
+    { "name": "ComposerPill", "kind": "record", "rust": true, "doc": "A pill in the composer's text.", "fields": [
+      { "name": "start", "type": "number", "since": "1.24", "doc": "Where it starts, in UTF-16 code units of `Composer.Text()`." },
+      { "name": "stop", "type": "number", "since": "1.24", "doc": "Where it ends, in UTF-16 code units." },
+      { "name": "id", "type": "string", "since": "1.24", "doc": "The id it carries." }
+    ] },
+    { "name": "ComposerKeySelection", "kind": "record", "rust": true, "doc": "A selection in UTF-16 code units.", "fields": [
+      { "name": "anchor", "type": "integer", "since": "1.24", "doc": "Where the selection starts." },
+      { "name": "focus", "type": "integer", "since": "1.24", "doc": "Where the caret sits." }
+    ] },
     { "name": "TitlebarItemSpec", "kind": "record", "rust": true, "official": "TitlebarItem", "doc": "A pill at the titlebar's end.", "fields": [
       { "name": "id", "type": "string", "doc": "Its id within the plugin." },
       { "name": "show", "type": "() -> TitlebarItemView?", "doc": "What it shows, or `null | undefined` to hide it. Called again after `Contribution.Refresh` and after any signal the plugin fires." },
@@ -3278,6 +3293,9 @@
       { "name": "Selection", "kind": "method", "since": "1.22", "sig": "() -> EditorSelection", "doc": "The composer's active selection range in 0-based UTF-16 code-unit offsets." },
       { "name": "SetSelection", "kind": "method", "since": "1.22", "sig": "(anchor: integer, focus: integer) -> boolean", "doc": "Sets the composer's selection range in 0-based UTF-16 code-unit offsets." },
       { "name": "RevealCaret", "kind": "method", "since": "1.22", "sig": "() -> ()", "doc": "Scrolls the composer field so the caret is visible." },
+      { "name": "UndoDepth", "kind": "method", "since": "1.24", "sig": "() -> integer", "doc": "How many steps the composer's undo history holds." },
+      { "name": "Pills", "kind": "method", "since": "1.24", "sig": "() -> { ComposerPill }", "doc": "The pills in `Composer.Text()`, in order, with UTF-16 offsets." },
+      { "name": "ReplaceRanges", "kind": "method", "since": "1.24", "sig": "(ops: { ComposerEditOp }, selection: ComposerKeySelection?) -> boolean", "doc": "Applies edits in order: consecutive `replace` ops form one undo step, `undo` and `redo` step the history, a range that cuts a pill covers it, and `selection` is set afterwards. Writes follow the composer scheduling rules. Returns false when no composer is active." },
       { "name": "Submitted", "kind": "signal", "since": "1.22", "payload": "ComposerSubmittedEvent", "doc": "Fires non-blockingly when a prompt is submitted from the composer." }
     ] },
     { "name": "Office", "halves": ["window"], "rust": true, "platforms": ["desktop"], "doc": "Office documents laid out and drawn by the host, each on a thread of its own.", "members": [
