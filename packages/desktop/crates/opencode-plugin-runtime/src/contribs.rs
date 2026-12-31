@@ -71,6 +71,7 @@ pub struct Contribs {
     pub mcp_tools: Vec<Contrib<spec::McpToolSpec>>,
     pub windows: Vec<Contrib<spec::WindowSpec>>,
     pub mention_providers: Vec<Contrib<spec::MentionProviderSpec>>,
+    pub composer_key_handlers: Vec<Contrib<spec::ComposerKeyHandlerSpec>>,
 }
 
 /// Which half may add contribution `kind` (the contract's `halves`).
@@ -116,6 +117,7 @@ impl Contribs {
             K::McpTool => push(ctx, &mut self.mcp_tools, obj, key, warn),
             K::Window => push(ctx, &mut self.windows, obj, key, warn),
             K::MentionProvider => push(ctx, &mut self.mention_providers, obj, key, warn),
+            K::ComposerKeyHandler => push(ctx, &mut self.composer_key_handlers, obj, key, warn),
         }
     }
 
@@ -149,6 +151,7 @@ impl Contribs {
             K::McpTool => drop_id(&mut self.mcp_tools, id, |s| &s.name),
             K::Window => drop_id(&mut self.windows, id, |s| &s.id),
             K::MentionProvider => drop_id(&mut self.mention_providers, id, |s| &s.id),
+            K::ComposerKeyHandler => drop_id(&mut self.composer_key_handlers, id, |s| &s.id),
         }
     }
 }
@@ -200,7 +203,7 @@ fn spec_fp<S: Serialize>(spec: &S) -> u64 {
 /// Compile-time fingerprint hook for contribution specs.
 ///
 /// Only the three kinds inspected by `contrib::sync` (`CodeBlockActionSpec`, `ThemeSpec`,
-/// `McpToolSpec`) serialize and hash their decoded spec; the remaining 17 return `0` without a
+/// `McpToolSpec`) serialize and hash their decoded spec. The other kinds return `0` without a
 /// `Serialize` bound so `app_bg.wasm` does not pull unused serializers.
 pub(crate) trait ContribSpecFp {
     fn fingerprint(&self) -> u64 {
@@ -237,6 +240,7 @@ no_fp!(
     spec::LinkHandlerSpec,
     spec::TitlebarItemSpec,
     spec::ComposerPillSpec,
+    spec::ComposerKeyHandlerSpec,
     spec::CodeBlockSpec,
     spec::SlotSpec,
     spec::FileViewerSpec,

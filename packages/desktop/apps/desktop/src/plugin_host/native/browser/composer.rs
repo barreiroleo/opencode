@@ -9,8 +9,8 @@ use rune::Tx;
 use session_view::composer::ComposerHost as _;
 
 use super::super::super::cx::{self, Dep, Request};
-use super::super::super::services::composer::decor::Owner;
 use super::super::super::services::{composer::matches_server, composer_state, lazy_signals, spec_half, with_app};
+use super::super::super::services::composer::decor::Owner;
 use super::super::super::vm::Vmx;
 use crate::{App, Route};
 
@@ -50,7 +50,7 @@ fn composer_write(vmx: &Vmx, what: &str, f: impl FnOnce(&mut App, &mut Tx) + Sen
     let origin = vmx.half.server.clone();
     let plugin = vmx.half.id.to_string();
     let vm = vmx.vm.get();
-    composer_later(what, move |app, tx| {
+    let guarded = move |app: &mut App, tx: &mut Tx| {
         if !composer_editable(app) || !matches_server(origin.as_deref(), app) || !composer_state::route_key_matches(app, &route) {
             return;
         }
@@ -60,11 +60,15 @@ fn composer_write(vmx: &Vmx, what: &str, f: impl FnOnce(&mut App, &mut Tx) + Sen
         if live {
             f(app, tx);
         }
-    })
+    };
+    match cx::key_writes::stage(&vmx.half.id, vm, guarded) {
+        Ok(()) => Ok(()),
+        Err(write) => composer_later(what, write),
+    }
 }
 
-fn edit_composer_later(what: &str, focus: bool, f: impl FnOnce(&mut App) + Send + 'static) -> JsResult<()> {
-    composer_later(what, move |s, tx| {
+fn edit_composer_later(vmx: &Vmx, what: &str, focus: bool, f: impl FnOnce(&mut App) + Send + 'static) -> JsResult<()> {
+    composer_write(vmx, what, move |s, tx| {
         tx.instant();
         f(s);
         s.composer.mark_edited();
@@ -133,7 +137,7 @@ impl ComposerServiceHost {
 
 impl binding::Service for ComposerServiceHost {
     fn insert_pill(&self, _ctx: &mut HostCtx<'_>, id: String, label: String) -> JsResult<()> {
-        edit_composer_later("Composer.InsertPill", true, move |s| {
+        edit_composer_later(&self.vmx, "Composer.InsertPill", true, move |s| {
             if !s.composer.text.is_empty() && !s.composer.text.ends_with(char::is_whitespace) {
                 s.composer.insert(" ");
             }
@@ -190,7 +194,7 @@ impl binding::Service for ComposerServiceHost {
     }
 
     fn set_text(&self, _ctx: &mut HostCtx<'_>, text: String) -> JsResult<()> {
-        edit_composer_later("Composer.SetText", false, move |s| {
+        edit_composer_later(&self.vmx, "Composer.SetText", false, move |s| {
             // Replace via select-all + insert to preserve undo history rather than wiping it.
             let len = s.composer.text.len();
             s.composer.set_selection(0, len);
@@ -202,7 +206,7 @@ impl binding::Service for ComposerServiceHost {
     }
 
     fn insert_text(&self, _ctx: &mut HostCtx<'_>, text: String) -> JsResult<()> {
-        edit_composer_later("Composer.InsertText", false, move |s| s.composer.insert(&text))
+        edit_composer_later(&self.vmx, "Composer.InsertText", false, move |s| s.composer.insert(&text))
     }
 
     fn focus(&self, _ctx: &mut HostCtx<'_>) -> JsResult<()> {
@@ -467,7 +471,7 @@ impl binding::Service for ComposerServiceHost {
     fn set_selection(&self, _ctx: &mut HostCtx<'_>, anchor: i64, focus: i64) -> JsResult<bool> {
         let a = usize::try_from(anchor.max(0)).unwrap_or(usize::MAX);
         let b = usize::try_from(focus.max(0)).unwrap_or(usize::MAX);
-        composer_later("Composer.SetSelection", move |s, tx| {
+        composer_write(&self.vmx, "Composer.SetSelection", move |s, tx| {
             let ba = crate::plugin_host::editors::utf16_to_utf8(&s.composer.text, a);
             let bb = crate::plugin_host::editors::utf16_to_utf8(&s.composer.text, b);
             if s.composer.anchor != ba || s.composer.focus != bb {
@@ -525,18 +529,18 @@ impl binding::Service for ComposerServiceHost {
         Ok(true)
     }
 
-    fn reveal_caret(&self, _ctx: &mut HostCtx<'_>) -> JsResult<()> {
-        composer_later("Composer.RevealCaret", |s, tx| {
-            focus_composer(s, tx);
-            tx.focus("prompt", false);
-            tx.scroll_into_view("prompt");
-        })
-    }
-
     fn set_decorations(&self, _ctx: &mut HostCtx<'_>, decor: spec::ComposerDecorations) -> JsResult<()> {
         let owner = Owner { plugin: self.vmx.half.id.to_string(), vm: Some(self.vmx.vm.get()) };
         composer_write(&self.vmx, "Composer.SetDecorations", move |s, tx| {
             crate::plugin_host::services::composer::decor::set(s, &owner, &decor, tx);
+        })
+    }
+
+    fn reveal_caret(&self, _ctx: &mut HostCtx<'_>) -> JsResult<()> {
+        composer_write(&self.vmx, "Composer.RevealCaret", |s, tx| {
+            focus_composer(s, tx);
+            tx.focus("prompt", false);
+            tx.scroll_into_view("prompt");
         })
     }
 }

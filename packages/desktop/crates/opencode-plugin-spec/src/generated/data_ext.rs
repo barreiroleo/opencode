@@ -11,19 +11,6 @@ use serde_json::Value;
 use super::*;
 use crate::{ColorSpec, impl_record};
 
-/// An installed OS text-to-speech voice returned by `Audio.VoicesAsync`.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AudioVoice {
-    /// Platform voice identifier accepted by `Audio.SpeakAsync`.
-    pub id: String,
-    /// Human-readable voice name.
-    pub name: String,
-    /// Voice locale tag, such as `en-US` or `en_US`.
-    pub locale: String,
-}
-impl_record!(AudioVoice, ["id", "name", "locale"], [], []);
-
 /// An audio capture device returned by `Audio.ListInputDevicesAsync`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -216,6 +203,37 @@ pub struct MentionItem {
 }
 impl_record!(MentionItem, ["id", "label", "description", "text", "note"], [], []);
 
+/// A key pressed in the composer, passed to `ComposerKeyHandlerSpec.onKey`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComposerKeyEvent {
+    /// The key's name (`"a"`, `"Escape"`, `"Enter"`, `"ArrowLeft"`), as in `ui.surface` key events.
+    pub key: String,
+    /// The text the key types, when it types any.
+    pub text: Option<String>,
+    /// Shift is held.
+    pub shift: bool,
+    /// Control is held.
+    pub ctrl: bool,
+    /// Alt (Option) is held.
+    pub alt: bool,
+    /// The logo key (Windows, Super) is held.
+    pub meta: bool,
+    /// The platform's command modifier is held (Command on macOS, Control elsewhere).
+    pub r#mod: bool,
+    /// The key is auto-repeating.
+    pub repeat: bool,
+    /// True when composer writes commit in call order before the action of the handler that consumes this key.
+    pub buffered_writes: bool,
+    /// A suggestion list, the prompt-history list or a picker is open, so the host uses the arrow keys, Tab and Enter itself.
+    pub popover_open: bool,
+    /// The fixed end of the selection, in UTF-16 code units of `Composer.Text()`. Equals `focus` when the selection is collapsed.
+    pub anchor: i64,
+    /// The caret end of the selection, in UTF-16 code units. It sits before `anchor` when the selection was made backwards.
+    pub focus: i64,
+}
+impl_record!(ComposerKeyEvent, ["key", "text", "shift", "ctrl", "alt", "meta", "mod", "repeat", "bufferedWrites", "popoverOpen", "anchor", "focus"], [], []);
+
 /// One edit op for `Composer.ReplaceRanges`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -255,6 +273,44 @@ pub struct ComposerKeySelection {
 }
 impl_record!(ComposerKeySelection, ["anchor", "focus"], [], []);
 
+/// A range of the composer's text a plugin paints, as a half-open range in UTF-16 code units of `Composer.Text()`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComposerDecorationRange {
+    /// Where it starts.
+    pub start: i64,
+    /// Where it ends, exclusive. Empty and inverted ranges are ignored, and a range that cuts a pill grows to cover it.
+    pub end: i64,
+    /// `"visual"` paints it as a selection, `"yank"` as a yank flash, `"search"` as a search match in a warm highlight that keeps the text color under a selection or flash. Other values are ignored.
+    pub kind: String,
+}
+impl_record!(ComposerDecorationRange, ["start", "end", "kind"], [], []);
+
+/// What a plugin paints over the composer's text without changing its selection. Each value replaces everything the plugin painted before, and an empty one clears it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComposerDecorations {
+    /// Draw a block over the next character. Pills use a wide bar and empty prompts keep the default caret.
+    pub block: Option<bool>,
+    /// Underline the character at the caret. Takes precedence over block.
+    pub underline: Option<bool>,
+    /// The host paints up to 1,024 ranges and ignores the rest.
+    #[serde(default, deserialize_with = "crate::lenient::opt_seq")]
+    pub ranges: Option<Vec<ComposerDecorationRange>>,
+}
+impl_record!(ComposerDecorations, ["block", "underline", "ranges"], [], []);
+
+/// What `ComposerKeyHandlerSpec.onKey` returns to take a key.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComposerKeyResult {
+    /// `true` takes the key, so the host does nothing else with it. Anything else lets the key through untouched.
+    pub consume: bool,
+    /// A host action run after the buffered composer writes, in the same key event: `"submit"` (what Enter does, ignored while the key repeats), `"historyPrev"` and `"historyNext"` (what ArrowUp and ArrowDown do over an empty prompt or a recalled one), `"newline"` (what Shift+Enter does), `"suggestNext"`, `"suggestPrev"` and `"suggestAccept"` (Down, Up and Tab in an open suggestion list, doing nothing when none is open). Any other value, or one that does not apply now, is ignored.
+    pub action: Option<String>,
+}
+impl_record!(ComposerKeyResult, ["consume", "action"], [], []);
+
 /// One row of the menu a composer pill opens.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -289,33 +345,6 @@ pub struct ComposerPillView {
     pub rows: Option<Vec<ComposerPillRow>>,
 }
 impl_record!(ComposerPillView, ["label", "icon", "tone", "title", "rows"], [], []);
-
-/// A range of the composer's text a plugin paints, as a half-open range in UTF-16 code units of `Composer.Text()`.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ComposerDecorationRange {
-    /// Where it starts.
-    pub start: i64,
-    /// Where it ends, exclusive. Empty and inverted ranges are ignored, and a range that cuts a pill grows to cover it.
-    pub end: i64,
-    /// `"visual"` paints it as a selection, `"yank"` as a yank flash, `"search"` as a search match in a warm highlight that keeps the text color under a selection or flash. Other values are ignored.
-    pub kind: String,
-}
-impl_record!(ComposerDecorationRange, ["start", "end", "kind"], [], []);
-
-/// What a plugin paints over the composer's text without changing its selection. Each value replaces everything the plugin painted before, and an empty one clears it.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ComposerDecorations {
-    /// Draw a block over the next character. Pills use a wide bar and empty prompts keep the default caret.
-    pub block: Option<bool>,
-    /// Underline the character at the caret. Takes precedence over block.
-    pub underline: Option<bool>,
-    /// The host paints up to 1,024 ranges and ignores the rest.
-    #[serde(default, deserialize_with = "crate::lenient::opt_seq")]
-    pub ranges: Option<Vec<ComposerDecorationRange>>,
-}
-impl_record!(ComposerDecorations, ["block", "underline", "ranges"], [], []);
 
 /// An MCP tool result with an image: a text part and the image.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

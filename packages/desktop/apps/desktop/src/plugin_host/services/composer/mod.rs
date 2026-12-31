@@ -1,7 +1,9 @@
 //! Plugin composer services.
 
-pub(crate) mod edit;
+mod action;
 pub(crate) mod decor;
+pub(crate) mod edit;
+pub mod keys;
 mod ranges;
 
 pub(crate) fn matches_server(origin: Option<&str>, app: &crate::App) -> bool {

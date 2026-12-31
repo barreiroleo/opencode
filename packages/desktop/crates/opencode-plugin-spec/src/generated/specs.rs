@@ -266,6 +266,18 @@ pub struct MentionProviderSpec {
 }
 impl_record!(MentionProviderSpec, ["id", "label", "icon", "prefix"], ["query"], []);
 
+/// A key handler registered with `ctx.AddComposerKeyHandler`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct ComposerKeyHandlerSpec {
+    /// Its id within the plugin.
+    pub id: String,
+    /// Handlers run in ascending order, ties by plugin id. Defaults to 0.
+    pub order: Option<f64>,
+}
+impl_record!(ComposerKeyHandlerSpec, ["id", "order"], ["onKey"], []);
+
 /// A pill at the titlebar's end.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

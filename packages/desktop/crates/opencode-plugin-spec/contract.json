@@ -2325,6 +2325,20 @@
       { "name": "prefix", "type": "string?", "since": "1.22", "doc": "Optional trigger prefix (e.g. `\"pr:\"`)." },
       { "name": "query", "type": "(text: string, context: MentionProviderContext) -> { MentionItem }", "since": "1.22", "doc": "Synchronous callback returning matching items. Combined output is capped at 32 items aggregate across all providers, with a 500 ms inter-callback time budget and a 500 ms context-keyed TTL cache." }
     ] },
+    { "name": "ComposerKeyEvent", "kind": "record", "rust": true, "doc": "A key pressed in the composer, passed to `ComposerKeyHandlerSpec.onKey`.", "fields": [
+      { "name": "key", "type": "string", "since": "1.24", "doc": "The key's name (`\"a\"`, `\"Escape\"`, `\"Enter\"`, `\"ArrowLeft\"`), as in `ui.surface` key events." },
+      { "name": "text", "type": "string?", "since": "1.24", "doc": "The text the key types, when it types any." },
+      { "name": "shift", "type": "boolean", "since": "1.24", "doc": "Shift is held." },
+      { "name": "ctrl", "type": "boolean", "since": "1.24", "doc": "Control is held." },
+      { "name": "alt", "type": "boolean", "since": "1.24", "doc": "Alt (Option) is held." },
+      { "name": "meta", "type": "boolean", "since": "1.24", "doc": "The logo key (Windows, Super) is held." },
+      { "name": "mod", "type": "boolean", "since": "1.24", "doc": "The platform's command modifier is held (Command on macOS, Control elsewhere)." },
+      { "name": "repeat", "type": "boolean", "since": "1.24", "doc": "The key is auto-repeating." },
+      { "name": "bufferedWrites", "type": "boolean", "since": "1.24", "doc": "True when composer writes commit in call order before the action of the handler that consumes this key." },
+      { "name": "popoverOpen", "type": "boolean", "since": "1.24", "doc": "A suggestion list, the prompt-history list or a picker is open, so the host uses the arrow keys, Tab and Enter itself." },
+      { "name": "anchor", "type": "integer", "since": "1.24", "doc": "The fixed end of the selection, in UTF-16 code units of `Composer.Text()`. Equals `focus` when the selection is collapsed." },
+      { "name": "focus", "type": "integer", "since": "1.24", "doc": "The caret end of the selection, in UTF-16 code units. It sits before `anchor` when the selection was made backwards." }
+    ] },
     { "name": "ComposerEditOp", "kind": "record", "rust": true, "doc": "One edit op for `Composer.ReplaceRanges`.", "fields": [
       { "name": "kind", "type": "string", "since": "1.24", "doc": "`\"replace\"`, `\"undo\"` or `\"redo\"`. Others are ignored. `undo` and `redo` each step the composer's history once, outside the undo group of the `replace` ops around them, and ignore `start`, `stop` and `text`. After them the selection is the one the history restores unless `selection` is given. A `replace` range that cuts a pill grows to cover the whole pill." },
       { "name": "start", "type": "integer?", "since": "1.24", "doc": "Required for `replace`. Start of the replaced range, in UTF-16 code units, counted in the text left by the previous edit." },
@@ -2339,6 +2353,25 @@
     { "name": "ComposerKeySelection", "kind": "record", "rust": true, "doc": "A selection in UTF-16 code units.", "fields": [
       { "name": "anchor", "type": "integer", "since": "1.24", "doc": "Where the selection starts." },
       { "name": "focus", "type": "integer", "since": "1.24", "doc": "Where the caret sits." }
+    ] },
+    { "name": "ComposerDecorationRange", "kind": "record", "rust": true, "doc": "A range of the composer's text a plugin paints, as a half-open range in UTF-16 code units of `Composer.Text()`.", "fields": [
+      { "name": "start", "type": "integer", "since": "1.24", "doc": "Where it starts." },
+      { "name": "end", "type": "integer", "since": "1.24", "doc": "Where it ends, exclusive. Empty and inverted ranges are ignored, and a range that cuts a pill grows to cover it." },
+      { "name": "kind", "type": "string", "since": "1.24", "doc": "`\"visual\"` paints it as a selection, `\"yank\"` as a yank flash, `\"search\"` as a search match in a warm highlight that keeps the text color under a selection or flash. Other values are ignored." }
+    ] },
+    { "name": "ComposerDecorations", "kind": "record", "rust": true, "doc": "What a plugin paints over the composer's text without changing its selection. Each value replaces everything the plugin painted before, and an empty one clears it.", "fields": [
+      { "name": "block", "type": "boolean?", "since": "1.24", "doc": "Draw a block over the next character. Pills use a wide bar and empty prompts keep the default caret." },
+      { "name": "underline", "type": "boolean?", "since": "1.24", "doc": "Underline the character at the caret. Takes precedence over block." },
+      { "name": "ranges", "type": "{ ComposerDecorationRange }?", "since": "1.24", "doc": "The host paints up to 1,024 ranges and ignores the rest." }
+    ] },
+    { "name": "ComposerKeyResult", "kind": "record", "rust": true, "doc": "What `ComposerKeyHandlerSpec.onKey` returns to take a key.", "fields": [
+      { "name": "consume", "type": "boolean", "since": "1.24", "doc": "`true` takes the key, so the host does nothing else with it. Anything else lets the key through untouched." },
+      { "name": "action", "type": "string?", "since": "1.24", "doc": "A host action run after the buffered composer writes, in the same key event: `\"submit\"` (what Enter does, ignored while the key repeats), `\"historyPrev\"` and `\"historyNext\"` (what ArrowUp and ArrowDown do over an empty prompt or a recalled one), `\"newline\"` (what Shift+Enter does), `\"suggestNext\"`, `\"suggestPrev\"` and `\"suggestAccept\"` (Down, Up and Tab in an open suggestion list, doing nothing when none is open). Any other value, or one that does not apply now, is ignored." }
+    ] },
+    { "name": "ComposerKeyHandlerSpec", "kind": "record", "rust": true, "doc": "A key handler registered with `ctx.AddComposerKeyHandler`.", "fields": [
+      { "name": "id", "type": "string", "since": "1.24", "doc": "Its id within the plugin." },
+      { "name": "order", "type": "number?", "since": "1.24", "doc": "Handlers run in ascending order, ties by plugin id. Defaults to 0." },
+      { "name": "onKey", "type": "(event: ComposerKeyEvent) -> ComposerKeyResult | boolean?", "since": "1.24", "doc": "Runs synchronously after overlay and loading guards. IME composition and pending key sequences bypass this handler. Return `true` or a result with `consume: true` to take the key; return `false` or nothing to let it through. Composer edits, selections, caret reveals and decorations commit in call order only when the handler consumes the key. Reads see the original prompt. Other side effects are outside this guarantee." }
     ] },
     { "name": "TitlebarItemSpec", "kind": "record", "rust": true, "official": "TitlebarItem", "doc": "A pill at the titlebar's end.", "fields": [
       { "name": "id", "type": "string", "doc": "Its id within the plugin." },
@@ -2371,16 +2404,6 @@
       { "name": "show", "type": "(props: ComposerPillProps) -> ComposerPillView?", "doc": "What it shows above this session's composer, or `null | undefined` for nothing. Must be synchronous." },
       { "name": "renderMenu", "type": "((view: View, props: ComposerPillProps) -> UiNode?)?", "doc": "Content for the popover the pill opens. The host owns the capsule and the popover's frame (its width, a 4 pt inset, placement, focus and dismissal); everything inside, any heading included, is yours." },
       { "name": "run", "type": "((props: ComposerPillProps) -> ())?", "doc": "Runs on a click when the pill has no menu." }
-    ] },
-    { "name": "ComposerDecorationRange", "kind": "record", "rust": true, "doc": "A range of the composer's text a plugin paints, as a half-open range in UTF-16 code units of `Composer.Text()`.", "fields": [
-      { "name": "start", "type": "integer", "since": "1.24", "doc": "Where it starts." },
-      { "name": "end", "type": "integer", "since": "1.24", "doc": "Where it ends, exclusive. Empty and inverted ranges are ignored, and a range that cuts a pill grows to cover it." },
-      { "name": "kind", "type": "string", "since": "1.24", "doc": "`\"visual\"` paints it as a selection, `\"yank\"` as a yank flash, `\"search\"` as a search match in a warm highlight that keeps the text color under a selection or flash. Other values are ignored." }
-    ] },
-    { "name": "ComposerDecorations", "kind": "record", "rust": true, "doc": "What a plugin paints over the composer's text without changing its selection. Each value replaces everything the plugin painted before, and an empty one clears it.", "fields": [
-      { "name": "block", "type": "boolean?", "since": "1.24", "doc": "Draw a block over the next character. Pills use a wide bar and empty prompts keep the default caret." },
-      { "name": "underline", "type": "boolean?", "since": "1.24", "doc": "Underline the character at the caret. Takes precedence over block." },
-      { "name": "ranges", "type": "{ ComposerDecorationRange }?", "since": "1.24", "doc": "The host paints up to 1,024 ranges and ignores the rest." }
     ] },
     { "name": "CodeBlockProps", "kind": "record", "doc": "One complete fenced code block.", "fields": [
       { "name": "code", "type": "string", "doc": "The source between the fences." },
@@ -3021,7 +3044,8 @@
     { "kind": "popover", "method": "AddPopover", "spec": "PopoverSpec", "halves": ["window"], "doc": "Adds popover content, opened with `Popover.Open` or `ui.flyoutRow`." },
     { "kind": "mcpTool", "method": "AddMcpTool", "spec": "McpToolSpec", "halves": ["window", "app"], "doc": "Adds a tool to the app's client MCP server." },
     { "kind": "window", "method": "AddWindow", "spec": "WindowSpec", "halves": ["window"], "since": "1.14", "doc": "Adds a floating or auxiliary Rune window, opened and managed through the `Windows` service." },
-    { "kind": "mentionProvider", "method": "AddMentionProvider", "spec": "MentionProviderSpec", "halves": ["window"], "since": "1.22", "doc": "Adds a custom `@` mention provider to the composer." }
+    { "kind": "mentionProvider", "method": "AddMentionProvider", "spec": "MentionProviderSpec", "halves": ["window"], "since": "1.22", "doc": "Adds a custom `@` mention provider to the composer." },
+    { "kind": "composerKeyHandler", "method": "AddComposerKeyHandler", "spec": "ComposerKeyHandlerSpec", "halves": ["window"], "since": "1.24", "doc": "Adds a handler that can consume composer keys and control the selection." }
   ],
   "services": [
     { "name": "Sessions", "halves": ["window", "app"], "rust": true, "doc": "The sessions the app holds.", "members": [
